@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: rhine_ticketing
+      POSTGRES_USER: rhine
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rhine_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - rhine_pgdata:/var/lib/postgresql/data
+      - ./migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rhine -d rhine_ticketing"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  rhine_pgdata:
