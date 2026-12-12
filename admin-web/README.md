@@ -1,23 +1,32 @@
-# 管理后台网页
+# 莱茵艺术厅管理后台
 
-## 启动
-1. 先按 `../backend/README.md` 启动 PostgreSQL 和 Node.js API。
-2. 在项目根目录执行：`cd admin-web`
-3. 启动静态网页服务：`python -m http.server 8080`
-4. 浏览器打开 `http://localhost:8080`。
-5. 登录页填写 API 地址（本机默认 `http://localhost:4000`）、管理员账号和密码。
+## 本地启动
+1. 按 [../backend/README.md](../backend/README.md) 启动 PostgreSQL 和 Node.js API。
+2. 在项目根目录执行：
+   ```bash
+   cd admin-web
+   python -m http.server 8080
+   ```
+3. 浏览器打开 `http://localhost:8080`。
+4. 登录页填写 API 地址（本机默认 `http://localhost:4000`）、管理员账号和密码。
 
-> 不建议直接双击 HTML 使用 file://。使用本地 HTTP 服务可避免浏览器对跨域请求的限制。后端 `.env` 的 CORS_ORIGINS 需要包含网页来源，例如 `http://localhost:8080`。
-
-## 已连接的数据库功能
-- 管理员登录：`POST /api/admin/login`
-- 演出列表、新增、编辑、删除：`/api/admin/events`
-- 课程列表、新增、编辑、删除：`/api/admin/courses`
-- 课程预约列表：`GET /api/admin/course-bookings`
-- 数据总览从 PostgreSQL 读取演出和课程数量
+## 已接入数据库的管理功能
+- 管理员登录与 JWT 权限校验。
+- 演出新增、编辑、删除和发布状态。
+- 课程新增、编辑、删除与招生状态。
+- 课程预约列表、预约跟进状态更新。
+- 演出场次新增、编辑、删除与售票模式。
+- 场次票档价格、库存、限购数量管理。
+- 座位分区生成、座位价格与可售/停用状态。
+- 订单列表、订单详情、电子票核销码查询。
+- 退款登记（仅登记退款状态与释放库存，不会实际退回资金）。
+- 现场核销码录入与重复核销拦截。
 
 ## 数据流
-管理后台通过 REST API 读写 PostgreSQL，不再使用 localStorage 保存演出/课程数据。登录 token 暂存在当前浏览器 sessionStorage，关闭浏览器会话后需要重新登录。
+管理后台通过 REST API 读写 PostgreSQL。登录 token 暂存在当前浏览器 sessionStorage，关闭浏览器会话后需要重新登录。
 
-## 尚未完成
-演出海报文件上传/对象存储、订单查询、支付、座位库存与锁座、核销和用户管理尚未实现。不要把此版本作为正式售票运营系统。
+## 运行边界
+- 正式微信支付和资金退款尚未接入；开发环境模拟支付不产生真实扣款。
+- 当前核销界面支持扫码枪/手工输入核销码；摄像头扫码功能仍需接入。
+- 海报目前使用图片 URL，正式版可再接入对象存储上传。
+- 正式运营前必须配置 HTTPS、管理员强密码、生产 CORS 白名单、数据库备份与审计日志。
