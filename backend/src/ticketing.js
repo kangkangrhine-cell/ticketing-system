@@ -248,7 +248,7 @@ router.post('/admin/sessions/:id/tiers', asyncRoute(async (req,res) => {
 }));
 router.put('/admin/tiers/:id', asyncRoute(async (req,res) => {
   const {name,description='',price,totalQuantity,perOrderLimit=6,active=true,sortOrder=0}=req.body||{};
-  if (!text(name,80) || !Number.isFinite(Number(price)) || Number(price)<0 || !Number.isInteger(Number(totalQuantity)) || Number(totalQuantity)<0) return res.status(400).json({error:'票档信息不正确'});
+  if (!text(name,80) || !Number.isFinite(Number(price)) || Number(price)<0 || !Number.isInteger(Number(totalQuantity)) || Number(totalQuantity)<0 || !Number.isInteger(Number(perOrderLimit)) || Number(perOrderLimit)<1 || Number(perOrderLimit)>6) return res.status(400).json({error:'票档名称、价格、库存或每单限购数量不正确'});
   const result=await db.query('UPDATE ticket_tiers SET name=$1,description=$2,price=$3,total_quantity=$4,per_order_limit=$5,active=$6,sort_order=$7 WHERE id=$8 AND total_quantity >= sold_quantity+reserved_quantity RETURNING *',[name.trim(),description,Number(price),Number(totalQuantity),Number(perOrderLimit),Boolean(active),Number(sortOrder),req.params.id]);
   if (!result.rowCount) return res.status(409).json({error:'票档不存在，或新库存低于已售与预留数量'});
   res.json({data:result.rows[0]});
@@ -286,7 +286,7 @@ router.get('/admin/orders', asyncRoute(async (req,res) => {
   res.json({data:result.rows});
 }));
 router.get('/admin/orders/:id', asyncRoute(async (req,res) => {
-  const result=await db.query('SELECT o.*,s.starts_at,e.title AS event_title FROM orders o LEFT JOIN event_sessions s ON s.id=o.session_id LEFT JOIN events e ON e.id=s.event_id WHERE o.id=$1 OR o.order_no=$1',[req.params.id]);
+  const result=await db.query('SELECT o.*,s.starts_at,e.title AS event_title FROM orders o LEFT JOIN event_sessions s ON s.id=o.session_id LEFT JOIN events e ON e.id=s.event_id WHERE o.id::text=$1 OR o.order_no=$1',[req.params.id]);
   if(!result.rowCount)return res.status(404).json({error:'订单不存在'});
   const items=await db.query('SELECT * FROM order_items WHERE order_id=$1',[result.rows[0].id]);
   const tickets=await db.query('SELECT t.* FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=$1',[result.rows[0].id]);
@@ -296,7 +296,7 @@ router.post('/admin/orders/:id/refund', asyncRoute(async (req,res) => {
   const client=await db.pool.connect();
   try{
     await client.query('BEGIN');
-    const o=await client.query("SELECT * FROM orders WHERE id=$1 OR order_no=$1 FOR UPDATE",[req.params.id]);
+    const o=await client.query("SELECT * FROM orders WHERE id::text=$1 OR order_no=$1 FOR UPDATE",[req.params.id]);
     if(!o.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'订单不存在'});}
     if(o.rows[0].status!=='paid'){await client.query('ROLLBACK');return res.status(409).json({error:'只有已支付订单可以登记退款'});}
     const used=await client.query("SELECT COUNT(*)::int AS n FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=$1 AND t.status='used'",[o.rows[0].id]);
