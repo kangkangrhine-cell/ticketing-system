@@ -36,12 +36,12 @@ python -m http.server 8080
 
 ### 3. 启动 Flutter 观众端
 仓库保留 Flutter 源码；首次使用先生成 Android/iOS/Web 平台工程：
-```bash
 Windows PowerShell：
 ```powershell
 .\\scripts\\bootstrap_flutter.ps1
 flutter pub get
 ```
+
 macOS/Linux/Git Bash：
 ```bash
 bash scripts/bootstrap_flutter.sh
