@@ -3,34 +3,57 @@
 面向莱茵艺术厅单一剧院的演出、课程与票务平台，不提供多场馆入驻或第三方商户市场。
 
 ## 项目组成
-- `lib/`：Flutter 观众端 APP（当前仍需完成 API 联调）
-- `admin-web/`：剧院管理后台网页
-- `backend/`：Node.js + Express + PostgreSQL API
-- `docs/`：产品范围与接口规划
+- `lib/`：Flutter 观众端 APP，已连接后端 API。
+- `admin-web/`：剧院管理后台网页。
+- `backend/`：Node.js + Express + PostgreSQL API。
+- `docs/`：产品范围与接口规划。
 
-## 当前开发版已具备
-- 管理员登录、演出管理、课程管理、课程预约管理。
-- 演出场次管理，按场次设置自主选座/票档购票模式。
-- 票档价格与库存管理；按区域/排/座生成座位图。
-- 订单创建、15 分钟库存预留、待支付订单取消与过期释放。
-- 开发环境模拟支付、电子票唯一核销码、管理员核销。
-- 订单查询与退款登记（退款登记不等于真实资金退回）。
+## 当前开发版功能
+- 演出、课程、场次管理。
+- 按场次设置票档价格与库存；座位支持多区域生成。
+- 订单创建、15分钟库存预留、取消与过期释放。
+- 开发环境模拟支付、唯一电子票二维码、后台核销。
+- 观众端手机号验证码登录、演出浏览、场次/票档/座位选择、课程预约、订单与电子票查询。
+- 管理后台订单、退款登记、座位库存、课程预约和人工核销。
+- GitHub Actions 后端语法检查、Flutter 静态分析和 Android Debug APK 构建。
 
 ## 本地运行
-1. 在 `backend` 目录配置 `.env`（参照 `.env.example`）。
-2. 启动数据库：`docker compose up -d db`。
-3. 如数据库已有旧数据，执行升级：`docker compose exec -T db psql -U rhine -d rhine_ticketing < migrations/002_ticketing.sql`。
-4. 在 `backend` 目录执行 `npm install` 和 `npm run dev`。
-5. 在 `admin-web` 目录用静态 HTTP 服务运行 `index.html`，默认访问 `http://localhost:8080`。
-6. 健康检查：`http://localhost:4000/api/health`。
 
-详细步骤见 [backend/README.md](backend/README.md)。
+### 1. 启动后端
+按 [backend/README.md](backend/README.md) 配置 `backend/.env`，启动 PostgreSQL 并执行 `002_ticketing.sql` 迁移，再运行：
+```bash
+cd backend
+npm install
+npm run dev
+```
 
-## 尚需正式接入后才能上线的项目
-- Flutter APP 与 API 的完整联调。
-- 短信服务商验证码发送；当前开发环境验证码仅用于联调。
-- 微信开放平台 OAuth 登录。
-- 微信支付/退款商户接口、签名验签、异步回调与对账。
-- 生产 HTTPS、密钥轮换、数据库备份、隐私合规、压力与安全测试。
+### 2. 启动管理后台
+```bash
+cd admin-web
+python -m http.server 8080
+```
+浏览器访问 `http://localhost:8080`，登录页 API 地址填写 `http://localhost:4000`。
 
-开发环境模拟支付不会产生真实扣款，不能用于真实售票。正式营业前必须完成以上接入与测试。
+### 3. 启动 Flutter 观众端
+仓库保留 Flutter 源码；首次使用先生成 Android/iOS/Web 平台工程：
+```bash
+bash scripts/bootstrap_flutter.sh
+flutter pub get
+```
+Android 模拟器连接本机后端：
+```bash
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:4000/api
+```
+iOS 模拟器或电脑本机运行可将 API 地址改为 `http://localhost:4000/api`。真实手机请将地址改为电脑在同一局域网中的 IP；生产环境必须使用 HTTPS：
+```bash
+flutter build apk --release --dart-define=API_BASE_URL=https://你的正式域名/api
+```
+
+## 生产上线前必须完成
+- 配置真实短信服务商，替换开发环境调试验证码。
+- 配置微信开放平台 OAuth。
+- 接入微信支付/退款商户 API、签名验签、异步回调幂等和对账。
+- 部署 HTTPS API、正式数据库、备份、监控、隐私政策与用户协议。
+- 完成真实 Android/iOS 设备测试、并发压测、支付沙箱及现场核销测试。
+
+开发环境模拟支付不会产生真实扣款；在生产环境 API 中会被拒绝，不能用于真实售票。
