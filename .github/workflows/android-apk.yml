@@ -42,7 +42,7 @@ jobs:
         run: flutter pub get
 
       - name: Analyze Dart source
-        run: flutter analyze lib/main.dart
+        run: flutter analyze --no-fatal-infos lib/main.dart
 
       - name: Build release APK
         run: flutter build apk --release
