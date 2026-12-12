@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -16,21 +16,19 @@ class ApiException implements Exception {
 }
 
 class Api {
+  static const _storage = FlutterSecureStorage();
   static String? _token;
   static Future<void> init() async {
-    final prefs = await SharedPreferences.getInstance();
-    _token = prefs.getString('customer_token');
+    _token = await _storage.read(key: 'customer_token');
   }
   static bool get isLoggedIn => _token != null && _token!.isNotEmpty;
   static Future<void> saveToken(String token) async {
     _token = token;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('customer_token', token);
+    await _storage.write(key: 'customer_token', value: token);
   }
   static Future<void> logout() async {
     _token = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('customer_token');
+    await _storage.delete(key: 'customer_token');
   }
   static Future<Map<String, dynamic>> get(String path) => _send('GET', path);
   static Future<Map<String, dynamic>> post(String path, [Map<String, dynamic>? body]) => _send('POST', path, body);
