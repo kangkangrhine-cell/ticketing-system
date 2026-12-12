@@ -3,6 +3,7 @@ set -euo pipefail
 
 # Generate the Flutter platform runners for this source-only app repository.
 flutter create --platforms=android,ios,web --project-name rhine_arts_hall .
+python scripts/configure_pwa.py
 
 # Allow local HTTP API traffic only in debug builds. Release builds keep Android's
 # default cleartext restriction; production must use an HTTPS API endpoint.
