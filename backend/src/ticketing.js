@@ -87,7 +87,7 @@ router.get('/me/course-bookings', requireUser, asyncRoute(async (req,res) => {
 }));
 
 router.get('/me/tickets', requireUser, asyncRoute(async (req,res) => {
-  const result=await db.query("SELECT t.ticket_no,t.status,t.checked_in_at,o.order_no,e.title AS event_title,s.starts_at,i.item_name FROM tickets t JOIN order_items i ON i.id=t.order_item_id JOIN orders o ON o.id=i.order_id LEFT JOIN event_sessions s ON s.id=o.session_id LEFT JOIN events e ON e.id=s.event_id WHERE o.customer_id=$1 ORDER BY t.created_at DESC",[req.customer.customerId]);
+  const result=await db.query("SELECT t.ticket_no,t.qr_token,t.status,t.checked_in_at,o.order_no,e.title AS event_title,s.starts_at,i.item_name FROM tickets t JOIN order_items i ON i.id=t.order_item_id JOIN orders o ON o.id=i.order_id LEFT JOIN event_sessions s ON s.id=o.session_id LEFT JOIN events e ON e.id=s.event_id WHERE o.customer_id=$1 ORDER BY t.created_at DESC",[req.customer.customerId]);
   res.json({data:result.rows});
 }));
 
