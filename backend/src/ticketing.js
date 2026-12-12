@@ -242,7 +242,7 @@ router.get('/admin/sessions/:id/inventory', asyncRoute(async (req,res) => {
 }));
 router.post('/admin/sessions/:id/tiers', asyncRoute(async (req,res) => {
   const {name,description='',price,totalQuantity,perOrderLimit=6,sortOrder=0}=req.body||{};
-  if (!text(name,80) || !Number.isFinite(Number(price)) || Number(price)<0 || !Number.isInteger(Number(totalQuantity)) || Number(totalQuantity)<0) return res.status(400).json({error:'票档名称、价格或库存不正确'});
+  if (!text(name,80) || !Number.isFinite(Number(price)) || Number(price)<0 || !Number.isInteger(Number(totalQuantity)) || Number(totalQuantity)<0 || !Number.isInteger(Number(perOrderLimit)) || Number(perOrderLimit)<1 || Number(perOrderLimit)>6) return res.status(400).json({error:'票档名称、价格、库存或每单限购数量不正确'});
   const result=await db.query('INSERT INTO ticket_tiers(session_id,name,description,price,total_quantity,per_order_limit,sort_order) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[req.params.id,name.trim(),description,Number(price),Number(totalQuantity),Number(perOrderLimit),Number(sortOrder)]);
   res.status(201).json({data:result.rows[0]});
 }));
@@ -318,7 +318,7 @@ router.post('/admin/checkins/verify', asyncRoute(async (req,res) => {
   const client=await db.pool.connect();
   try{
     await client.query('BEGIN');
-    const t=await client.query("SELECT t.id,t.ticket_no,t.status,o.order_no,o.contact_name,o.phone,e.title AS event_title,s.starts_at FROM tickets t JOIN order_items i ON i.id=t.order_item_id JOIN orders o ON o.id=i.order_id LEFT JOIN event_sessions s ON s.id=o.session_id LEFT JOIN events e ON e.id=s.event_id WHERE t.qr_token=$1 FOR UPDATE",[token]);
+    const t=await client.query("SELECT t.id,t.ticket_no,t.status,o.order_no,o.contact_name,o.phone,e.title AS event_title,s.starts_at FROM tickets t JOIN order_items i ON i.id=t.order_item_id JOIN orders o ON o.id=i.order_id LEFT JOIN event_sessions s ON s.id=o.session_id LEFT JOIN events e ON e.id=s.event_id WHERE t.qr_token=$1 FOR UPDATE OF t",[token]);
     if(!t.rowCount){await client.query('ROLLBACK');return res.status(404).json({valid:false,error:'无效电子票'});}
     if(t.rows[0].status!=='valid'){await client.query('INSERT INTO checkin_logs(ticket_id,operator,result) VALUES($1,$2,$3)',[t.rows[0].id,req.admin?.username||'admin','rejected']);await client.query('COMMIT');return res.status(409).json({valid:false,error:t.rows[0].status==='used'?'该票已核销':'该票已失效',ticket:t.rows[0]});}
     await client.query("UPDATE tickets SET status='used',checked_in_at=NOW() WHERE id=$1",[t.rows[0].id]);
