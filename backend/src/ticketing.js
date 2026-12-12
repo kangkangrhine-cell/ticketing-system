@@ -228,6 +228,23 @@ router.post('/orders/:orderNo/pay/dev', requireUser, asyncRoute(async (req,res) 
 }));
 
 router.use('/admin', requireAdmin);
+router.get('/admin/dashboard', asyncRoute(async (_req,res) => {
+  await cleanupExpiredOrders();
+  const result=await db.query(`
+    SELECT
+      (SELECT COUNT(*)::int FROM events) AS events_total,
+      (SELECT COUNT(*)::int FROM event_sessions WHERE status='on_sale' AND starts_at>NOW()) AS sessions_on_sale,
+      (SELECT COUNT(*)::int FROM courses) AS courses_total,
+      (SELECT COUNT(*)::int FROM orders) AS orders_total,
+      (SELECT COUNT(*)::int FROM orders WHERE status='paid') AS orders_paid,
+      (SELECT COUNT(*)::int FROM orders WHERE status='pending') AS orders_pending,
+      (SELECT COALESCE(SUM(total_amount),0) FROM orders WHERE status='paid') AS revenue_total,
+      (SELECT COUNT(*)::int FROM tickets WHERE status='valid') AS tickets_valid,
+      (SELECT COUNT(*)::int FROM tickets WHERE status='used') AS tickets_checked_in,
+      (SELECT COUNT(*)::int FROM course_bookings WHERE status='pending') AS course_bookings_pending
+  `);
+  res.json({data:result.rows[0]});
+}));
 router.get('/admin/sessions', asyncRoute(async (_req,res) => {
   const result=await db.query("SELECT s.*,e.title AS event_title FROM event_sessions s JOIN events e ON e.id=s.event_id ORDER BY s.starts_at DESC");
   res.json({data:result.rows});
