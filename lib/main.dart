@@ -807,7 +807,6 @@ String statusLabel(String status) {
     case 'paid': return '已支付';
     case 'cancelled': return '已取消';
     case 'expired': return '已过期';
-    case 'refunded': return '已退款';
     case 'valid': return '有效';
     case 'used': return '已核销';
     case 'contacted': return '已联系';
