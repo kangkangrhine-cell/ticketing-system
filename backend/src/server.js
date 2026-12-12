@@ -7,6 +7,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('./db');
 const { requireAdmin } = require('./auth');
+const ticketingRouter = require('./ticketing');
 
 const app = express();
 const port = Number(process.env.PORT || 4000);
@@ -140,6 +141,8 @@ app.get('/api/admin/course-bookings', asyncRoute(async (_req, res) => {
     FROM course_bookings b JOIN courses c ON c.id=b.course_id ORDER BY b.created_at DESC LIMIT 500`);
   res.json({ data: result.rows });
 }));
+
+app.use('/api', ticketingRouter);
 
 app.use((req, res) => res.status(404).json({ error: '接口不存在' }));
 app.use((err, _req, res, _next) => {
