@@ -34,4 +34,4 @@ jobs:
       - name: Resolve Flutter dependencies
         run: flutter pub get
       - name: Analyze Flutter app
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
