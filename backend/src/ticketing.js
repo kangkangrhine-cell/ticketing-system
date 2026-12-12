@@ -37,6 +37,20 @@ async function releaseExpiredOrders(client) {
 }
 
 const otpLimiter = rateLimit({windowMs:10*60*1000,limit:3,standardHeaders:true,legacyHeaders:false,message:{error:'验证码请求过于频繁，请稍后再试'}});
+async function cleanupExpiredOrders() {
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await releaseExpiredOrders(client);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 router.post('/auth/phone/send-code', otpLimiter, asyncRoute(async (req,res) => {
   const phone = String(req.body?.phone || '').trim();
   if (!/^1\d{10}$/.test(phone)) return res.status(400).json({error:'请输入有效的中国大陆手机号'});
@@ -78,6 +92,7 @@ router.get('/me', requireUser, asyncRoute(async (req,res) => {
   res.json({data:result.rows[0]});
 }));
 router.get('/me/orders', requireUser, asyncRoute(async (req,res) => {
+  await cleanupExpiredOrders();
   const result=await db.query("SELECT o.*,s.starts_at,e.title AS event_title FROM orders o LEFT JOIN event_sessions s ON s.id=o.session_id LEFT JOIN events e ON e.id=s.event_id WHERE o.customer_id=$1 ORDER BY o.created_at DESC",[req.customer.customerId]);
   res.json({data:result.rows});
 }));
@@ -92,6 +107,7 @@ router.get('/me/tickets', requireUser, asyncRoute(async (req,res) => {
 }));
 
 router.get('/sessions/:id/seats', asyncRoute(async (req,res) => {
+  await cleanupExpiredOrders();
   const session = await db.query(
     "SELECT s.id,s.event_id,s.title,s.starts_at,s.ticket_mode,s.status,e.title AS event_title,e.venue FROM event_sessions s JOIN events e ON e.id=s.event_id WHERE s.id=$1 AND s.status='on_sale'",
     [req.params.id]
@@ -162,6 +178,7 @@ router.post('/orders', requireUser, asyncRoute(async (req,res) => {
 }));
 
 router.get('/orders/:orderNo', requireUser, asyncRoute(async (req,res) => {
+  await cleanupExpiredOrders();
   const result=await db.query("SELECT id,order_no,status,total_amount,expires_at,paid_at,created_at FROM orders WHERE order_no=$1 AND customer_id=$2",[req.params.orderNo,req.customer.customerId]);
   if(!result.rowCount)return res.status(404).json({error:'订单不存在'});
   const items=await db.query('SELECT item_name,quantity,unit_price FROM order_items WHERE order_id=$1',[result.rows[0].id]);
@@ -234,6 +251,7 @@ router.delete('/admin/sessions/:id', asyncRoute(async (req,res) => {
   res.json({deleted:true});
 }));
 router.get('/admin/sessions/:id/inventory', asyncRoute(async (req,res) => {
+  await cleanupExpiredOrders();
   const [tiers,seats]=await Promise.all([
     db.query('SELECT * FROM ticket_tiers WHERE session_id=$1 ORDER BY sort_order,id',[req.params.id]),
     db.query('SELECT * FROM seats WHERE session_id=$1 ORDER BY section_name,row_label,seat_number',[req.params.id])
@@ -279,6 +297,7 @@ router.put('/admin/seats/:id', asyncRoute(async (req,res) => {
   res.json({data:result.rows[0]});
 }));
 router.get('/admin/orders', asyncRoute(async (req,res) => {
+  await cleanupExpiredOrders();
   const status=String(req.query.status||'');
   const params=[]; let where='';
   if(status){params.push(status);where='WHERE o.status=$1';}
