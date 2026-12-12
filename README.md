@@ -1,37 +1,25 @@
-# 莱茵艺术厅 App
+# 莱茵艺术厅票务系统
 
-面向单一剧院的 Android 演出与艺术课程服务 App。不是多商户票务商城。
+面向单一剧院的演出、课程与票务平台，不是多商户票务商城。
 
-## 当前原型范围
-- 首页：展示本剧院不同日期的演出。
-- 演出详情：介绍、场次、票档。
-- 选座：支持「指定座位」与「按票档购票」两种模式（当前为交互原型，座位和库存是演示数据）。
-- 课程：课程介绍与在线预约报名（当前本地演示提交）。
-- 我的：手机号登录入口、微信登录入口、订单/门票/报名记录入口（登录暂为演示流程）。
-- 底部导航：首页 / 课程 / 我的。
+## 项目组成
+- `lib/`：Flutter Android 观众端 APP 原型
+- `admin-web/`：剧院管理后台网页原型
+- `backend/`：Node.js + Express + PostgreSQL API 服务基础版
+- `docs/`：产品范围与接口规划
 
-## 技术方案
-- Flutter / Dart：Android 客户端
-- 后续服务端：Node.js API + PostgreSQL
-- 后续能力：微信开放平台登录、短信验证码、微信支付/支付宝、真实座位库存锁定、服务端二维码核销
+## 后端 API 本地启动
+详见 [backend/README.md](backend/README.md)。快速步骤：
+1. 在 `backend` 目录复制 `.env.example` 为 `.env`，配置随机 JWT 密钥和管理员 bcrypt 密码哈希。
+2. 启动数据库：`docker compose up -d db`
+3. 安装并启动 API：`npm install && npm run dev`
+4. 健康检查：`http://localhost:4000/api/health`
 
-## 运行
-需要安装 Flutter SDK 和 Android Studio。
+## 当前阶段状态
+- Flutter：可交互 UI 原型，尚未连接 API。
+- 管理后台：可交互网页原型，当前数据保存在浏览器 localStorage，尚未连接 API。
+- 后端：已建立 PostgreSQL 表结构、健康检查、管理员 JWT 登录、演出/课程管理接口及课程预约接口。
+- 订单、真实支付、并发锁座、电子票核销、微信登录：尚未实现。
 
-```bash
-flutter create --platforms=android .
-flutter pub get
-flutter run
-```
-
-首次运行时使用 `flutter create --platforms=android .` 生成 Android 平台工程文件。
-
-## 重要说明
-此提交是可交互 UI 原型，不包含真实短信、微信 OAuth、支付、真实库存或服务端核销。正式上线前必须接入服务端并完成支付回调、订单状态机、座位并发锁定、隐私政策和应用签名配置。
-
-## 项目结构
-```
-lib/main.dart
-docs/product-scope.md
-docs/api-roadmap.md
-```
+## 重要
+当前为开发基础版，不可直接用于真实售票运营。上线前必须将管理后台和 Flutter 客户端接入 API，配置 HTTPS、正式密钥、生产数据库、备份、支付回调验签、库存锁定和完整测试。
