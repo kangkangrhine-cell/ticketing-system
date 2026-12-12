@@ -283,7 +283,7 @@ class _SessionPurchasePageState extends State<SessionPurchasePage> {
     mode = t == 'assigned_seat' ? 'assigned_seat' : 'tiered';
     inventoryFuture = Api.get('/sessions/${widget.session['id']}/seats');
   }
-  Future<void> reload() => setState(() => inventoryFuture = Api.get('/sessions/${widget.session['id']}/seats'));
+  void reload() => setState(() => inventoryFuture = Api.get('/sessions/${widget.session['id']}/seats'));
   Future<void> checkout(Map<String, dynamic> inventory) async {
     if (!Api.isLoggedIn) {
       final logged = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const LoginPage()));
