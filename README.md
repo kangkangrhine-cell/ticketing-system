@@ -56,6 +56,21 @@ iOS 模拟器或电脑本机运行可将 API 地址改为 `http://localhost:4000
 flutter build apk --release --dart-define=API_BASE_URL=https://你的正式域名/api
 ```
 
+## 网页版 / PWA 测试
+项目现已加入 Flutter Web 构建与 PWA 元数据配置。PWA 可在支持的手机浏览器中添加到主屏幕，体验接近独立 APP。
+
+首次生成平台工程时，bootstrap 脚本会自动配置网页名称、图标主题色和独立窗口显示：
+```powershell
+.\\scripts\\bootstrap_flutter.ps1
+flutter pub get
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:4000/api
+```
+构建正式 Web 文件：
+```bash
+flutter build web --release --base-href /ticketing-system/ --dart-define=API_BASE_URL=https://你的后端域名/api
+```
+生成目录为 `build/web`。必须部署到 HTTPS，并将 API 地址指向可从公网访问的后端；不能把 Android 模拟器地址 `10.0.2.2` 用作公网网址。当前 CI 会生成可下载的 Web 构建产物，但尚未配置公网托管和生产 API 域名。
+
 ## 生产上线前必须完成
 - 配置真实短信服务商，替换开发环境调试验证码。
 - 配置微信开放平台 OAuth。
