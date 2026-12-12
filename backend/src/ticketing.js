@@ -65,6 +65,25 @@ router.post('/auth/wechat', asyncRoute(async (_req,res) => {
   res.status(503).json({error:'微信登录尚未配置开放平台 AppID、AppSecret 和合法回调地址'});
 }));
 
+router.get('/events/:eventId/sessions', asyncRoute(async (req,res) => {
+  const result=await db.query("SELECT id,event_id,title,starts_at,ends_at,ticket_mode,status FROM event_sessions WHERE event_id=$1 AND status='on_sale' AND starts_at>NOW() ORDER BY starts_at",[req.params.eventId]);
+  res.json({data:result.rows});
+}));
+
+router.get('/me', requireUser, asyncRoute(async (req,res) => {
+  const result=await db.query('SELECT id,phone,display_name,created_at FROM customers WHERE id=$1',[req.customer.customerId]);
+  if(!result.rowCount)return res.status(404).json({error:'用户不存在'});
+  res.json({data:result.rows[0]});
+}));
+router.get('/me/orders', requireUser, asyncRoute(async (req,res) => {
+  const result=await db.query("SELECT o.*,s.starts_at,e.title AS event_title FROM orders o LEFT JOIN event_sessions s ON s.id=o.session_id LEFT JOIN events e ON e.id=s.event_id WHERE o.customer_id=$1 ORDER BY o.created_at DESC",[req.customer.customerId]);
+  res.json({data:result.rows});
+}));
+router.get('/me/tickets', requireUser, asyncRoute(async (req,res) => {
+  const result=await db.query("SELECT t.ticket_no,t.status,t.checked_in_at,o.order_no,e.title AS event_title,s.starts_at,i.item_name FROM tickets t JOIN order_items i ON i.id=t.order_item_id JOIN orders o ON o.id=i.order_id LEFT JOIN event_sessions s ON s.id=o.session_id LEFT JOIN events e ON e.id=s.event_id WHERE o.customer_id=$1 ORDER BY t.created_at DESC",[req.customer.customerId]);
+  res.json({data:result.rows});
+}));
+
 router.get('/sessions/:id/seats', asyncRoute(async (req,res) => {
   const session = await db.query(
     "SELECT s.id,s.event_id,s.title,s.starts_at,s.ticket_mode,s.status,e.title AS event_title,e.venue FROM event_sessions s JOIN events e ON e.id=s.event_id WHERE s.id=$1 AND s.status='on_sale'",
