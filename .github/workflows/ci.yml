@@ -42,6 +42,14 @@ jobs:
         run: flutter test
       - name: Build Android debug APK
         run: flutter build apk --debug
+      - name: Build installable web app
+        run: flutter build web --release --base-href /ticketing-system/
+      - name: Upload web app
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhine-arts-hall-web-pwa
+          path: build/web/
+          if-no-files-found: error
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4
         with:
