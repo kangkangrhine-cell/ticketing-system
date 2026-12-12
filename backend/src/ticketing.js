@@ -260,8 +260,8 @@ router.post('/admin/sessions/:id/seats/generate', asyncRoute(async (req,res) => 
   const client=await db.pool.connect();
   try {
     await client.query('BEGIN');
-    const exists=await client.query('SELECT COUNT(*)::int AS n FROM seats WHERE session_id=$1',[req.params.id]);
-    if (exists.rows[0].n>0) { await client.query('ROLLBACK'); return res.status(409).json({error:'该场次已有座位，不能重复生成'}); }
+    const exists=await client.query('SELECT COUNT(*)::int AS n FROM seats WHERE session_id=$1 AND section_name=$2',[req.params.id,sectionName]);
+    if (exists.rows[0].n>0) { await client.query('ROLLBACK'); return res.status(409).json({error:'该区域已有座位，请更换区域名称或先调整现有座位'}); }
     for(let r=1;r<=rowCount;r++) for(let c=1;c<=colCount;c++) {
       const row=String(rowPrefix)+r, code=String(sectionName)+'-'+row+'-'+c;
       await client.query('INSERT INTO seats(session_id,section_name,row_label,seat_number,seat_code,price) VALUES($1,$2,$3,$4,$5,$6)',[req.params.id,sectionName,row,String(c),code,Number(price)]);
