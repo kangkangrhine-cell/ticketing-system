@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS ticket_tiers (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CHECK (sold_quantity <= total_quantity)
 );
+ALTER TABLE ticket_tiers ADD COLUMN IF NOT EXISTS reserved_quantity INTEGER NOT NULL DEFAULT 0 CHECK (reserved_quantity >= 0);
 CREATE INDEX IF NOT EXISTS ticket_tiers_session_idx ON ticket_tiers(session_id, active, sort_order);
 
 CREATE TABLE IF NOT EXISTS seats (
