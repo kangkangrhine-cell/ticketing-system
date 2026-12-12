@@ -4,7 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'http://10.0.2.2:4000/api',
+  defaultValue: 'http://192.168.31.20:4000/api',
 );
 
 class ApiException implements Exception {
