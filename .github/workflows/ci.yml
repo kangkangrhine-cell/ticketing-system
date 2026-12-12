@@ -31,7 +31,17 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+      - name: Generate platform projects
+        run: bash scripts/bootstrap_flutter.sh
       - name: Resolve Flutter dependencies
         run: flutter pub get
       - name: Analyze Flutter app
         run: flutter analyze --no-fatal-infos
+      - name: Build Android debug APK
+        run: flutter build apk --debug
+      - name: Upload Android debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhine-arts-hall-android-debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
