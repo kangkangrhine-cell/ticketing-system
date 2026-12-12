@@ -38,6 +38,8 @@ jobs:
         run: flutter pub get
       - name: Analyze Flutter app
         run: flutter analyze --no-fatal-infos
+      - name: Run Flutter tests
+        run: flutter test
       - name: Build Android debug APK
         run: flutter build apk --debug
       - name: Upload Android debug APK
