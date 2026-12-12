@@ -154,6 +154,31 @@ router.post('/orders', requireUser, asyncRoute(async (req,res) => {
   } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
 }));
 
+router.get('/orders/:orderNo', requireUser, asyncRoute(async (req,res) => {
+  const result=await db.query("SELECT id,order_no,status,total_amount,expires_at,paid_at,created_at FROM orders WHERE order_no=$1 AND customer_id=$2",[req.params.orderNo,req.customer.customerId]);
+  if(!result.rowCount)return res.status(404).json({error:'订单不存在'});
+  const items=await db.query('SELECT item_name,quantity,unit_price FROM order_items WHERE order_id=$1',[result.rows[0].id]);
+  const tickets=await db.query('SELECT ticket_no,status,created_at FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=$1',[result.rows[0].id]);
+  res.json({order:result.rows[0],items:items.rows,tickets:tickets.rows});
+}));
+
+router.post('/orders/:orderNo/cancel', requireUser, asyncRoute(async (req,res) => {
+  const client=await db.pool.connect();
+  try{
+    await client.query('BEGIN');
+    const o=await client.query("SELECT * FROM orders WHERE order_no=$1 AND customer_id=$2 FOR UPDATE",[req.params.orderNo,req.customer.customerId]);
+    if(!o.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'订单不存在'});}
+    if(o.rows[0].status!=='pending'){await client.query('ROLLBACK');return res.status(409).json({error:'只有待支付订单可以取消'});}
+    const items=await client.query('SELECT * FROM order_items WHERE order_id=$1 FOR UPDATE',[o.rows[0].id]);
+    for(const it of items.rows){
+      if(it.tier_id) await client.query('UPDATE ticket_tiers SET reserved_quantity=GREATEST(0,reserved_quantity-$1) WHERE id=$2',[it.quantity,it.tier_id]);
+      if(it.seat_id) await client.query("UPDATE seats SET status='available',hold_expires_at=NULL WHERE id=$1 AND status='held'",[it.seat_id]);
+    }
+    await client.query("UPDATE orders SET status='cancelled',updated_at=NOW() WHERE id=$1",[o.rows[0].id]);
+    await client.query('COMMIT');res.json({cancelled:true});
+  }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
+}));
+
 router.post('/orders/:orderNo/pay/dev', requireUser, asyncRoute(async (req,res) => {
   if (process.env.NODE_ENV === 'production') return res.status(403).json({error:'生产环境禁止使用模拟支付'});
   const client=await db.pool.connect();
@@ -267,6 +292,8 @@ router.post('/admin/orders/:id/refund', asyncRoute(async (req,res) => {
     const o=await client.query("SELECT * FROM orders WHERE id=$1 OR order_no=$1 FOR UPDATE",[req.params.id]);
     if(!o.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'订单不存在'});}
     if(o.rows[0].status!=='paid'){await client.query('ROLLBACK');return res.status(409).json({error:'只有已支付订单可以登记退款'});}
+    const used=await client.query("SELECT COUNT(*)::int AS n FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=$1 AND t.status='used'",[o.rows[0].id]);
+    if(used.rows[0].n>0){await client.query('ROLLBACK');return res.status(409).json({error:'订单中已有核销门票，不能登记整单退款'});}
     const items=await client.query('SELECT * FROM order_items WHERE order_id=$1 FOR UPDATE',[o.rows[0].id]);
     for(const it of items.rows){
       if(it.tier_id) await client.query('UPDATE ticket_tiers SET sold_quantity=GREATEST(0,sold_quantity-$1) WHERE id=$2',[it.quantity,it.tier_id]);
