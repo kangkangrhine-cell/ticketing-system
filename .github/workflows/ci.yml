@@ -23,6 +23,7 @@ jobs:
           node --check src/server.js
           node --check src/ticketing.js
           node --check src/auth.js
+          node -e "const fs=require('fs'),vm=require('vm');const h=fs.readFileSync('../admin-web/index.html','utf8');const m=h.match(/<script>([\\s\\S]*)<\\/script>/);if(!m)throw new Error('admin script not found');new vm.Script(m[1]);"
 
   flutter:
     runs-on: ubuntu-latest
