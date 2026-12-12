@@ -1,4 +1,5 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const db = require('./db');
@@ -35,7 +36,8 @@ async function releaseExpiredOrders(client) {
   }
 }
 
-router.post('/auth/phone/send-code', asyncRoute(async (req,res) => {
+const otpLimiter = rateLimit({windowMs:10*60*1000,limit:3,standardHeaders:true,legacyHeaders:false,message:{error:'验证码请求过于频繁，请稍后再试'}});
+router.post('/auth/phone/send-code', otpLimiter, asyncRoute(async (req,res) => {
   const phone = String(req.body?.phone || '').trim();
   if (!/^1\d{10}$/.test(phone)) return res.status(400).json({error:'请输入有效的中国大陆手机号'});
   const code = String(crypto.randomInt(100000, 1000000));
