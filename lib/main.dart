@@ -156,9 +156,8 @@ class _EventDetailPageState extends State<EventDetailPage> {
       else Wrap(spacing: 8, children: ['普通票', '优惠票', 'VIP票'].map((t) =>
         ChoiceChip(label: Text(t), selected: ticket == t, onSelected: (_) => setState(() => ticket = t))).toList()),
       const SizedBox(height: 20),
-      FilledButton(onPressed: () => showDialog(context: context, builder: (_) => AlertDialog(
-        title: const Text('购票流程原型'), content: Text(mode == '指定座位' ? '已进入座位图选座模式。正式版将校验实时库存。' : '已选择票档：' + ticket + '。正式版将创建订单并进入支付。'),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('知道了'))])),
+      FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+        OrderConfirmPage(event: widget.event, purchaseMode: mode, ticketTier: ticket))),
         child: const Padding(padding: EdgeInsets.all(14), child: Text('确认购票'))),
     ]));
 }
@@ -262,14 +261,14 @@ class ProfilePage extends StatelessWidget {
         FilledButton.tonal(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginPage())), child: const Text('登录')),
       ])),
     const SizedBox(height: 18),
-    _menu(Icons.confirmation_number_outlined, '我的演出订单', '查看购票记录'),
-    _menu(Icons.qr_code_2, '我的电子票', '入场时出示二维码'),
-    _menu(Icons.school_outlined, '我的课程预约', '查看预约进度'),
-    _menu(Icons.support_agent, '联系客服', '咨询演出与课程'),
-    _menu(Icons.settings_outlined, '设置与隐私', '账号及隐私管理'),
+    _menu(context, Icons.confirmation_number_outlined, '我的演出订单', '查看购票记录', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OrdersPage()))),
+    _menu(context, Icons.qr_code_2, '我的电子票', '入场时出示电子票', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TicketPage()))),
+    _menu(context, Icons.school_outlined, '我的课程预约', '查看预约进度', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CourseBookingsPage()))),
+    _menu(context, Icons.support_agent, '联系客服', '咨询演出与课程', () => showDialog(context: context, builder: (_) => const AlertDialog(title: Text('联系莱茵艺术厅'), content: Text('客服联系方式将在正式上线前配置。')))),
+    _menu(context, Icons.settings_outlined, '设置与隐私', '账号及隐私管理', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage()))),
   ]));
-  Widget _menu(IconData icon, String title, String subtitle) => Card(margin: const EdgeInsets.fromLTRB(20, 6, 20, 6), elevation: 0, color: Colors.white,
-    child: ListTile(leading: Icon(icon, color: gold), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, color: navy)),
+  Widget _menu(BuildContext context, IconData icon, String title, String subtitle, VoidCallback onTap) => Card(margin: const EdgeInsets.fromLTRB(20, 6, 20, 6), elevation: 0, color: Colors.white,
+    child: ListTile(onTap: onTap, leading: Icon(icon, color: gold), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, color: navy)),
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)), trailing: const Icon(Icons.chevron_right)));
 }
 
@@ -299,5 +298,120 @@ class _LoginPageState extends State<LoginPage> {
         icon: const Icon(Icons.chat_bubble, color: Color(0xFF20A65A)), label: const Padding(padding: EdgeInsets.all(12), child: Text('微信登录'))),
       const SizedBox(height: 22),
       const Text('登录即表示您已阅读并同意《用户协议》和《隐私政策》', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: Colors.black45)),
+    ]));
+}
+
+
+class OrderConfirmPage extends StatefulWidget {
+  final ShowEvent event;
+  final String purchaseMode, ticketTier;
+  const OrderConfirmPage({super.key, required this.event, required this.purchaseMode, required this.ticketTier});
+  @override
+  State<OrderConfirmPage> createState() => _OrderConfirmPageState();
+}
+class _OrderConfirmPageState extends State<OrderConfirmPage> {
+  final name = TextEditingController();
+  final phone = TextEditingController();
+  bool agreed = false;
+  @override
+  void dispose() { name.dispose(); phone.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('确认订单')),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(widget.event.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: navy)),
+          const SizedBox(height: 8), Text(widget.event.date + ' · ' + widget.event.time),
+          const SizedBox(height: 5), const Text('莱茵艺术厅'),
+          const SizedBox(height: 12), Text('购票方式：' + widget.purchaseMode),
+          if (widget.purchaseMode == '按票档购买') Text('票档：' + widget.ticketTier),
+        ])),
+      const SizedBox(height: 20), const Text('购票人信息', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: navy)),
+      const SizedBox(height: 12), TextField(controller: name, decoration: const InputDecoration(labelText: '姓名')),
+      const SizedBox(height: 12), TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: '手机号')),
+      const SizedBox(height: 16),
+      CheckboxListTile(value: agreed, onChanged: (v) => setState(() => agreed = v ?? false), contentPadding: EdgeInsets.zero,
+        title: const Text('我已阅读并同意购票须知', style: TextStyle(fontSize: 13))),
+      const SizedBox(height: 18),
+      const Text('金额以正式场次票价和库存为准。当前为 UI 流程演示，不会产生真实扣款。', style: TextStyle(color: Colors.black54, fontSize: 12)),
+      const SizedBox(height: 12),
+      FilledButton(onPressed: () {
+        if (name.text.trim().isEmpty || phone.text.trim().isEmpty || !agreed) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请填写购票人信息并同意购票须知'))); return;
+        }
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => PaymentResultPage(event: widget.event, buyer: name.text.trim())));
+      }, child: const Padding(padding: EdgeInsets.all(14), child: Text('提交订单（演示）'))),
+    ]));
+}
+
+class PaymentResultPage extends StatelessWidget {
+  final ShowEvent event;
+  final String buyer;
+  const PaymentResultPage({super.key, required this.event, required this.buyer});
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('订单结果'), automaticallyImplyLeading: false),
+    body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      const CircleAvatar(radius: 38, backgroundColor: Color(0xFFE8F3E9), child: Icon(Icons.check, color: Colors.green, size: 42)),
+      const SizedBox(height: 18), const Text('订单流程演示完成', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: navy)),
+      const SizedBox(height: 10), Text(event.title, textAlign: TextAlign.center),
+      const SizedBox(height: 8), Text('购票人：' + buyer),
+      const SizedBox(height: 14), const Text('注意：此处未接入支付渠道，不代表真实支付成功，也未生成有效入场凭证。', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, fontSize: 12)),
+      const SizedBox(height: 24), SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const TicketPage()), (r) => r.isFirst), child: const Text('查看电子票页面原型'))),
+      TextButton(onPressed: () => Navigator.popUntil(context, (r) => r.isFirst), child: const Text('返回首页')),
+    ]))));
+}
+
+class OrdersPage extends StatelessWidget {
+  const OrdersPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('我的演出订单')),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('订单列表', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: navy)),
+          SizedBox(height: 8), Text('登录并接入正式订单服务后，这里将显示你的购票记录。', style: TextStyle(color: Colors.black54)),
+          SizedBox(height: 12), Text('当前暂无真实订单数据。', style: TextStyle(color: Colors.black45, fontSize: 12)),
+        ])),
+    ]));
+  }
+}
+
+class TicketPage extends StatelessWidget {
+  const TicketPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('我的门票')),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+        child: Column(children: [
+          const Row(children: [Icon(Icons.music_note, color: gold), SizedBox(width: 8), Text('莱茵艺术厅 · 电子票原型', style: TextStyle(fontWeight: FontWeight.bold, color: navy))]),
+          const Divider(height: 28),
+          const Text('暂无已支付的有效门票', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: navy)),
+          const SizedBox(height: 12),
+          Container(width: 190, height: 190, decoration: BoxDecoration(border: Border.all(color: Colors.black12), borderRadius: BorderRadius.circular(12)),
+            child: const Center(child: Icon(Icons.qr_code_2, size: 150, color: Colors.black26))),
+          const SizedBox(height: 10),
+          const Text('二维码示意图 · 不可用于入场核销', style: TextStyle(fontSize: 12, color: Colors.black54)),
+          const SizedBox(height: 8), const Text('真实电子票将在支付成功后由服务器生成唯一核销码。', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54)),
+        ])),
+    ]));
+  }
+}
+
+class CourseBookingsPage extends StatelessWidget {
+  const CourseBookingsPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('我的课程预约')),
+    body: const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('登录并连接课程预约后台后，这里将展示预约记录与处理进度。', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)))));
+}
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('设置与隐私')),
+    body: ListView(children: const [
+      ListTile(leading: Icon(Icons.privacy_tip_outlined), title: Text('隐私政策')),
+      ListTile(leading: Icon(Icons.description_outlined), title: Text('用户协议')),
+      ListTile(leading: Icon(Icons.delete_outline), title: Text('账号注销'), subtitle: Text('正式上线后提供账号注销申请入口')),
+      ListTile(leading: Icon(Icons.info_outline), title: Text('关于莱茵艺术厅'), subtitle: Text('官方演出与艺术课程服务')),
     ]));
 }
