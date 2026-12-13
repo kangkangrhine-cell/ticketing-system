@@ -20,14 +20,13 @@ Node.js + Express + PostgreSQL。用于连接管理后台与 Flutter Android 客
 - `GET /api/events`：仅返回已开售且未过期演出
 - `GET /api/events/:id`：演出详情
 - `GET /api/courses`：开放预约课程
-- `GET /api/me`：读取当前会员资料（需会员登录）
-- `PATCH /api/me`：更新会员姓名（需会员登录）
-- `POST /api/courses/:id/bookings`：提交关联当前会员的课程预约（需会员登录）
-- `GET /api/course-bookings`：查看本人课程预约记录（需会员登录）
-- `POST /api/course-bookings/:id/cancel`：取消尚未处理的本人预约（需会员登录）
 
 ### 会员接口（Authorization: Bearer <token>）
 - `POST /api/auth/sms/send`、`POST /api/auth/sms/verify`：手机号验证码登录（短信服务商需另行配置）
+- `GET /api/me`、`PATCH /api/me`：读取/更新会员资料
+- `POST /api/courses/:id/bookings`：提交关联当前会员的课程预约
+- `GET /api/course-bookings`：查看本人课程预约记录
+- `POST /api/course-bookings/:id/cancel`：取消尚未处理的本人预约
 
 ### 管理员接口（Authorization: Bearer <token>）
 - `POST /api/admin/login`：`{ "username":"...", "password":"..." }`
@@ -58,6 +57,6 @@ Node.js + Express + PostgreSQL。用于连接管理后台与 Flutter Android 客
 
 ## 安全与部署说明
 - JWT_SECRET、管理员密码哈希和数据库凭证只放在服务器环境变量，不提交真实密钥。
-- API 目前提供基础管理员 JWT 鉴权、登录限流、Helmet、安全参数化 SQL 和 CORS 白名单。
+- API 目前提供管理员/会员 JWT 鉴权、登录与短信入口限流、Helmet、安全参数化 SQL 和 CORS 白名单。
+- 当前已实现待支付订单、库存锁定/超时释放、验签回调后的出票、电子票查询和后台核销；但真实微信支付/支付宝商户下单适配、退款和微信授权登录仍未接入。
 - 生产环境必须使用 HTTPS、备份数据库、配置真实 CORS 域名、监控与日志，并建立管理员密码初始化/轮换流程。
-- 目前尚未实现订单支付、座位锁定、核销码、退款和微信登录；这些功能不能以本 API 当前版本宣称已上线。
