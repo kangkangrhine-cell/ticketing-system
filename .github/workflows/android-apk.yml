@@ -9,6 +9,57 @@ permissions:
   contents: read
 
 jobs:
+  backend-validation:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: rhine_ticketing
+          POSTGRES_USER: rhine
+          POSTGRES_PASSWORD: rhine_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rhine -d rhine_ticketing"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm install
+      - name: Validate JavaScript syntax
+        run: |
+          node --check backend/src/server.js
+          node --check backend/src/ticketing.js
+          node --check backend/src/migrate.js
+          node --check backend/src/order-expiry-worker.js
+      - name: Validate admin dashboard JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path('admin-web/index.html').read_text()
+          scripts = re.findall(r'<script>(.*?)</script>', html, re.S)
+          if len(scripts) != 1:
+              raise SystemExit(f'Expected one inline script, found {len(scripts)}')
+          Path('/tmp/rhine-admin.js').write_text(scripts[0])
+          PY
+          node --check /tmp/rhine-admin.js
+      - name: Apply all database migrations on clean PostgreSQL
+        working-directory: backend
+        env:
+          DATABASE_URL: postgres://rhine:rhine_test_password@localhost:5432/rhine_ticketing
+          JWT_SECRET: test-only-secret-with-more-than-thirty-two-characters
+        run: npm run migrate
+
   build:
     runs-on: ubuntu-latest
     steps:
