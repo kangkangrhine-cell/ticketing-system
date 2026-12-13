@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 void main() => runApp(const RhineApp());
 
@@ -398,8 +399,8 @@ class _ProfilePageState extends State<ProfilePage> {
       if(Api.customerToken == null) { await login(); }
       if(context.mounted && Api.customerToken != null) Navigator.push(context, MaterialPageRoute(builder: (_) => const MyOrdersPage()));
     }),
-    _menu(context, Icons.qr_code_2, '我的电子票', '查看已出票的二维码', () => _notice(context)),
-    _menu(context, Icons.school_outlined, '我的课程预约', '课程预约记录', () => _notice(context)),
+    _menu(context, Icons.qr_code_2, '我的电子票', '查看已出票的二维码', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyTicketsPage()))),
+    _menu(context, Icons.school_outlined, '我的课程预约', '查看预约说明与后续安排', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyCourseBookingsPage()))),
     _menu(context, Icons.settings_ethernet, '服务器连接设置', '配置后台 API 并测试连接', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage()))),
     _menu(context, Icons.support_agent, '联系客服', '咨询演出与课程', () => _notice(context)),
   ]));
@@ -496,6 +497,53 @@ class _MyOrdersPageState extends State<MyOrdersPage>{
       ])));
     }).toList());
   })));
+}
+class MyTicketsPage extends StatefulWidget {
+  const MyTicketsPage({super.key});
+  @override State<MyTicketsPage> createState()=>_MyTicketsPageState();
+}
+class _MyTicketsPageState extends State<MyTicketsPage>{
+  late Future<List<Map<String,dynamic>>> future;
+  @override void initState(){super.initState();future=load();}
+  Future<List<Map<String,dynamic>>> load()async=>Api.rows(await Api.get('/api/ticketing/tickets'));
+  Future<void> refresh()async{setState(()=>future=load());await future;}
+  @override Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('我的电子票')),
+    body:Api.customerToken==null
+      ? const Center(child:Text('请先登录后查看电子票'))
+      : RefreshIndicator(onRefresh:refresh,child:FutureBuilder<List<Map<String,dynamic>>>(
+        future:future,builder:(context,snap){
+          if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+          if(snap.hasError)return Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.cloud_off_outlined,size:42,color:Colors.grey),const SizedBox(height:10),Text(snap.error.toString(),textAlign:TextAlign.center),TextButton(onPressed:refresh,child:const Text('重新加载'))])));
+          final rows=snap.data??[];
+          if(rows.isEmpty)return ListView(children:const [SizedBox(height:150),Icon(Icons.confirmation_number_outlined,size:56,color:gold),SizedBox(height:14),Center(child:Text('暂时没有电子票')),SizedBox(height:8),Center(child:Text('完成购票并支付后，电子票将在这里显示。',style:TextStyle(color:Colors.black54,fontSize:12)))]);
+          return ListView(padding:const EdgeInsets.all(16),children:rows.map((t){
+            final code=textOf(t['ticket_code']);
+            final valid=textOf(t['status'])=='valid';
+            return Card(color:Colors.white,elevation:0,margin:const EdgeInsets.only(bottom:14),child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.center,children:[
+              Text(textOf(t['event_title'],'莱茵艺术厅演出'),style:const TextStyle(color:navy,fontWeight:FontWeight.bold,fontSize:17)),
+              const SizedBox(height:6),Text(textOf(t['item_name']),style:const TextStyle(color:Colors.black54)),
+              const SizedBox(height:14),QrImageView(data:code,size:176,backgroundColor:Colors.white),
+              const SizedBox(height:8),SelectableText(code,style:const TextStyle(fontSize:11,color:Colors.black54)),
+              const SizedBox(height:8),Text(valid?'待入场核验':'已使用 / 已失效',style:TextStyle(color:valid?Colors.green:Colors.grey,fontWeight:FontWeight.bold)),
+              const SizedBox(height:5),Text('订单号：\${textOf(t['order_no'])}',style:const TextStyle(fontSize:11,color:Colors.black45)),
+              Text('演出时间：\${dateOf(t['starts_at'])}',style:const TextStyle(fontSize:11,color:Colors.black45)),
+            ])));
+          }).toList());
+        })),
+  );
+}
+class MyCourseBookingsPage extends StatelessWidget {
+  const MyCourseBookingsPage({super.key});
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('我的课程预约')),body:ListView(padding:const EdgeInsets.all(22),children:[
+    Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:navy,borderRadius:BorderRadius.circular(18)),child:const Row(children:[Icon(Icons.school_outlined,color:gold,size:34),SizedBox(width:14),Expanded(child:Text('让热爱，从一次预约开始',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.bold)))])),
+    const SizedBox(height:18),
+    const Text('课程预约说明',style:TextStyle(color:navy,fontSize:18,fontWeight:FontWeight.bold)),
+    const SizedBox(height:8),
+    const Text('您可以在「艺术课程」中选择感兴趣的课程，填写学员姓名和联系电话提交预约。工作人员收到信息后会与您联系确认。',style:TextStyle(height:1.7,color:Colors.black54)),
+    const SizedBox(height:14),
+    const Text('当前版本暂未提供个人预约记录查询，后续接入会员账户后开放。',style:TextStyle(fontSize:12,color:Colors.black45)),
+  ]));
 }
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
