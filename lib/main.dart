@@ -286,10 +286,11 @@ class _EventDetailPageState extends State<EventDetailPage> {
     final selectedTicket=(await tickets).where((t)=>textOf(t['id'])==textOf(ticketTypeId)).toList();
     final selected=selectedTicket.isEmpty?null:selectedTicket.first;
     final itemCount=bySeat?selectedSeats.length:quantity;
-    final unitPrice=bySeat?selectedSeats.fold<double>(0,(sum,id){
-      final seat=(await seats).where((x)=>textOf(x['id'])==textOf(id)).toList();
-      return sum+(seat.isEmpty?0:double.tryParse(textOf(seat.first['price']))??0);
-    }):(double.tryParse(textOf(selected?['price']))??0)*quantity;
+    final seatRows=bySeat?await seats:<Map<String,dynamic>>[];
+    final unitPrice=bySeat?selectedSeats.fold<double>(0.0,(sum,id){
+      final seat=seatRows.where((x)=>textOf(x['id'])==textOf(id)).toList();
+      return sum+(seat.isEmpty?0.0:(double.tryParse(textOf(seat.first['price']))??0.0));
+    }):(double.tryParse(textOf(selected?['price']))??0.0)*quantity;
     final confirmed=await showDialog<bool>(context:context,builder:(dialogContext)=>AlertDialog(
       title:const Text('确认购票信息'),
       content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
