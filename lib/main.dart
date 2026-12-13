@@ -283,6 +283,27 @@ class _EventDetailPageState extends State<EventDetailPage> {
   Future<List<Map<String,dynamic>>> loadSeats() async => Api.rows(await Api.get('/api/ticketing/events/${widget.event.id}/seats'));
   Future<void> order({bool bySeat=false}) async {
     if(Api.customerToken==null){await Navigator.push(context,MaterialPageRoute(builder:(_)=>const PhoneLoginPage())); if(!mounted||Api.customerToken==null)return;}
+    final selectedTicket=(await tickets).where((t)=>textOf(t['id'])==textOf(ticketTypeId)).toList();
+    final selected=selectedTicket.isEmpty?null:selectedTicket.first;
+    final itemCount=bySeat?selectedSeats.length:quantity;
+    final unitPrice=bySeat?selectedSeats.fold<double>(0,(sum,id){
+      final seat=(await seats).where((x)=>textOf(x['id'])==textOf(id)).toList();
+      return sum+(seat.isEmpty?0:double.tryParse(textOf(seat.first['price']))??0);
+    }):(double.tryParse(textOf(selected?['price']))??0)*quantity;
+    final confirmed=await showDialog<bool>(context:context,builder:(dialogContext)=>AlertDialog(
+      title:const Text('确认购票信息'),
+      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(widget.event.title,style:const TextStyle(fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),
+        Text(bySeat?'选座数量：$itemCount':'票档：${textOf(selected?['name'],'未选择')}'),
+        if(!bySeat)Text('购买数量：$itemCount'),
+        Text('应付金额：¥${unitPrice.toStringAsFixed(2)}'),
+        const SizedBox(height:8),
+        const Text('确认后将创建待支付订单。当前版本尚未接入真实支付，不会扣款。',style:TextStyle(fontSize:12,color:Colors.black54)),
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('返回修改')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('确认创建订单'))],
+    ));
+    if(confirmed!=true||!mounted)return;
     setState(()=>sending=true);
     try {
       final body=<String,dynamic>{'eventId':int.tryParse(widget.event.id)??widget.event.id,'quantity':bySeat?selectedSeats.length:quantity};
