@@ -2,7 +2,7 @@ name: Build Rhine Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/ticketing-foundation]
   workflow_dispatch:
 
 permissions:
