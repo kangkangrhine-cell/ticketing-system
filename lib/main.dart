@@ -315,8 +315,10 @@ class _EventDetailPageState extends State<EventDetailPage> {
       if(bySeat){body['seatIds']=selectedSeats.toList();}else{body['ticketTypeId']=ticketTypeId;}
       final result=await Api.post('/api/ticketing/orders',body); final data=result is Map?result['data']:null;
       if(!mounted)return;
-      await showDialog(context:context,builder:(_)=>AlertDialog(title:const Text('订单已创建'),content:Text('订单号：${textOf(data is Map?data['order_no']:null)}\n金额：¥${textOf(data is Map?data['total_amount']:null)}\n当前为待支付订单，支付功能接入后可完成付款。'),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('确定'))]));
-      if(mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>const MyOrdersPage()));
+      final orderId=textOf(data is Map?data['id']:null);
+      if(orderId.isEmpty)throw Exception('订单创建成功，但未返回订单编号');
+      if(mounted)await Navigator.push(context,MaterialPageRoute(builder:(_)=>PaymentPage(orderId:orderId,amount:textOf(data is Map?data['total_amount']:null))));
+      if(mounted){setState(()=>tickets=loadTickets());}
     } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));} finally{if(mounted)setState(()=>sending=false);}
   }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('演出详情')),body:ListView(padding:const EdgeInsets.all(20),children:[
@@ -584,6 +586,68 @@ class _MyOrdersPageState extends State<MyOrdersPage>{
     }).toList());
   })));
 }
+class PaymentPage extends StatefulWidget {
+  final String orderId;
+  final String amount;
+  const PaymentPage({super.key,required this.orderId,required this.amount});
+  @override State<PaymentPage> createState()=>_PaymentPageState();
+}
+class _PaymentPageState extends State<PaymentPage>{
+  String provider='wechat';
+  String? qrCodeUrl;
+  bool loading=false;
+  String? error;
+  String orderStatus='pending_payment';
+  Future<void> startPayment()async{
+    setState(()=>loading=true);
+    try{
+      final result=await Api.post('/api/ticketing/orders/${widget.orderId}/payments',{'provider':provider});
+      final data=result is Map?result['data']:null;
+      if(!mounted)return;
+      setState(()=>qrCodeUrl=textOf(data is Map?data['qrCodeUrl']:null));
+    }catch(e){if(mounted)setState(()=>error=e.toString());}
+    finally{if(mounted)setState(()=>loading=false);}
+  }
+  Future<void> refreshStatus()async{
+    try{
+      final result=await Api.get('/api/ticketing/orders/${widget.orderId}');
+      final data=result is Map?result['data']:null;
+      if(!mounted)return;
+      setState(()=>orderStatus=textOf(data is Map?data['status']:null,'pending_payment'));
+      if(orderStatus=='paid')ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('支付成功，电子票已生成，请前往我的电子票查看。')));
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+  }
+  @override Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('订单支付')),
+    body:ListView(padding:const EdgeInsets.all(20),children:[
+      Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:navy,borderRadius:BorderRadius.circular(18)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const Text('莱茵艺术厅 · 安全收银台',style:TextStyle(color:Colors.white70)),
+        const SizedBox(height:10),Text('¥${widget.amount}',style:const TextStyle(color:gold,fontWeight:FontWeight.bold,fontSize:32)),
+        const SizedBox(height:8),Text('订单号：${widget.orderId}',style:const TextStyle(color:Colors.white70,fontSize:11)),
+      ])),
+      const SizedBox(height:22),
+      const Text('选择支付方式',style:TextStyle(color:navy,fontWeight:FontWeight.bold,fontSize:17)),
+      const SizedBox(height:10),
+      SegmentedButton<String>(segments:const [
+        ButtonSegment(value:'wechat',label:Text('微信支付'),icon:Icon(Icons.wechat)),
+        ButtonSegment(value:'alipay',label:Text('支付宝'),icon:Icon(Icons.account_balance_wallet_outlined)),
+      ],selected:{provider},onSelectionChanged:orderStatus=='paid'?null:(v)=>setState(()=>{provider=v.first,qrCodeUrl=null,error=null})),
+      const SizedBox(height:18),
+      if(orderStatus=='paid')const Card(child:Padding(padding:EdgeInsets.all(20),child:Column(children:[Icon(Icons.check_circle,color:Colors.green,size:48),SizedBox(height:8),Text('支付成功，电子票已出票')]))),
+      if(orderStatus!='paid')FilledButton(onPressed:loading?null:startPayment,style:FilledButton.styleFrom(backgroundColor:navy,foregroundColor:gold,padding:const EdgeInsets.all(15)),child:loading?const CircularProgressIndicator():Text(qrCodeUrl==null?'生成${provider=='wechat'?'微信':'支付宝'}付款码':'重新生成付款码')),
+      if(error!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(error!,style:const TextStyle(color:Colors.red))),
+      if(qrCodeUrl!=null&&orderStatus!='paid')Card(color:Colors.white,child:Padding(padding:const EdgeInsets.all(18),child:Column(children:[
+        QrImageView(data:qrCodeUrl!,size:220,backgroundColor:Colors.white),
+        const SizedBox(height:12),Text('请使用${provider=='wechat'?'微信':'支付宝'}扫描二维码完成付款',textAlign:TextAlign.center,style:const TextStyle(color:navy,fontWeight:FontWeight.w600)),
+        const SizedBox(height:6),const Text('请勿向个人账户转账。支付完成后点击下方刷新状态。',style:TextStyle(color:Colors.black54,fontSize:12),textAlign:TextAlign.center),
+      ]))),
+      const SizedBox(height:18),
+      OutlinedButton.icon(onPressed:refreshStatus,icon:const Icon(Icons.refresh),label:const Text('我已支付，刷新订单状态')),
+      OutlinedButton(onPressed:()=>Navigator.pop(context),child:const Text('稍后支付')),
+    ]),
+  );
+}
+
 class OrderDetailPage extends StatefulWidget {
   final String orderId;
   const OrderDetailPage({super.key,required this.orderId});
@@ -623,7 +687,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>{
         const SizedBox(height:14),const Text('订单信息',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold,color:navy)),
         SelectableText('订单号：${textOf(o['order_no'])}'),
         Text('创建时间：${dateOf(o['created_at'])}'),
-        if(pending)const Padding(padding:EdgeInsets.only(top:14),child:Text('该订单尚未支付。当前版本暂未接入真实微信支付，请勿向个人账户转账。',style:TextStyle(color:Colors.deepOrange,fontSize:12))),
+        if(pending)Padding(padding:const EdgeInsets.only(top:14),child:FilledButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>PaymentPage(orderId:widget.orderId,amount:textOf(o['total_amount'])))),child:const Text('继续支付'))),
       ]));
     }),
   );
