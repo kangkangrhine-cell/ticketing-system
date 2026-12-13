@@ -7,6 +7,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('./db');
 const { requireAdmin } = require('./auth');
+const ticketingRoutes = require('./ticketing');
 
 const app = express();
 const port = Number(process.env.PORT || 4000);
@@ -75,6 +76,8 @@ app.post('/api/courses/:id/bookings', asyncRoute(async (req, res) => {
     [req.params.id, contactName.trim(), phone.trim(), note]);
   res.status(201).json({ data: result.rows[0] });
 }));
+
+app.use('/api', ticketingRoutes);
 
 app.use('/api/admin', requireAdmin);
 app.get('/api/admin/events', asyncRoute(async (_req, res) => {
