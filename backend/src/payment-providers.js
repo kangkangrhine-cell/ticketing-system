@@ -80,7 +80,7 @@ function verifyWechatNotification(headers, rawBody) {
   const signature = headers['wechatpay-signature'];
   const serial = headers['wechatpay-serial'];
   const expectedSerial = process.env.WECHAT_PAY_PLATFORM_SERIAL;
-  if (!timestamp || !nonce || !signature || !serial || (expectedSerial && serial !== expectedSerial)) return false;
+  if (!timestamp || !nonce || !signature || !serial || !expectedSerial || serial !== expectedSerial) return false;
   const publicKey = readKey(process.env.WECHAT_PAY_PLATFORM_PUBLIC_KEY_PATH, process.env.WECHAT_PAY_PLATFORM_PUBLIC_KEY);
   const message = timestamp + '\n' + nonce + '\n' + rawBody.toString('utf8') + '\n';
   return rsaVerify(message, signature, publicKey);
