@@ -186,7 +186,7 @@ router.patch('/me', userAuth, asyncRoute(async(req,res)=>{
 router.post('/courses/:id/bookings', userAuth, asyncRoute(async(req,res)=>{
   const {contactName,phone,note=''}=req.body||{};
   if(typeof contactName!=='string'||!contactName.trim()||contactName.trim().length>100||
-     typeof phone!=='string'||!/^1[3-9]\\d{9}$/.test(phone)||
+     typeof phone!=='string'||!/^1[3-9]\d{9}$/.test(phone)||
      typeof note!=='string'||note.length>1000)return res.status(400).json({error:'请填写有效的学员姓名、手机号和备注'});
   const course=await db.query("SELECT id FROM courses WHERE id=$1 AND status='enrolling'",[req.params.id]);
   if(!course.rowCount)return res.status(404).json({error:'课程不存在或暂未开放预约'});
