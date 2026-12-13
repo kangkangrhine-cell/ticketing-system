@@ -5,7 +5,7 @@ const db = require('./db');
 
 const router = express.Router();
 const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
-const phoneOk = v => typeof v === 'string' && /^1[3-9]\\d{9}$/.test(v);
+const phoneOk = v => typeof v === 'string' && /^1[3-9]\d{9}$/.test(v);
 const userAuth = (req,res,next) => {
   const h = req.get('authorization') || '';
   try {
@@ -27,7 +27,7 @@ router.post('/auth/sms/send', asyncRoute(async (req,res) => {
 
 router.post('/auth/sms/verify', asyncRoute(async (req,res) => {
   const { phone } = req.body || {};
-  if (!phoneOk(phone) || typeof req.body.code !== 'string' || !/^\\d{6}$/.test(req.body.code))
+  if (!phoneOk(phone) || typeof req.body.code !== 'string' || !/^\d{6}$/.test(req.body.code))
     return res.status(400).json({error:'手机号或验证码格式不正确'});
   const result = await db.query(
     `SELECT id,code_hash,attempts FROM sms_login_codes
