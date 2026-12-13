@@ -178,7 +178,7 @@ class BrandHeader extends StatelessWidget {
           Text('莱茵艺术厅', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: navy)),
           Text('RHINE ARTS HALL', style: TextStyle(fontSize: 9, letterSpacing: 2, color: Colors.black54)),
         ])),
-        IconButton(onPressed: () {}, icon: const Icon(Icons.notifications_none_rounded, color: navy)),
+        IconButton(tooltip:'我的订单',onPressed:()async{if(Api.customerToken==null){await Navigator.push(context,MaterialPageRoute(builder:(_)=>const PhoneLoginPage()));if(Api.customerToken==null)return;}if(context.mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>const MyOrdersPage()));},icon:const Icon(Icons.receipt_long_outlined,color:navy)),
       ]),
       const SizedBox(height: 22),
       Text(title, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800, color: navy)),
@@ -358,7 +358,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
         final list=snap.data??[]; if(list.isEmpty)return const Text('暂未配置可售票档，请联系工作人员。');
         return Column(children:list.map((t){final id=int.tryParse(textOf(t['id']))??0;final available=int.tryParse(textOf(t['available']))??0;final chosen=ticketTypeId==id;return Card(color:chosen?const Color(0xFFF2EBDD):Colors.white,elevation:0,child:ListTile(onTap:available>0?()=>setState(()=>ticketTypeId=id):null,leading:Icon(chosen?Icons.radio_button_checked:Icons.radio_button_unchecked,color:gold),title:Text(textOf(t['name'],'普通票')),subtitle:Text(available>0?'剩余 $available 张':'暂时售罄'),trailing:Text('¥${textOf(t['price'])}')));}).toList());
       }),
-      Row(children:[const Expanded(child:Text('购买数量')),IconButton(onPressed:quantity>1?()=>setState(()=>quantity--):null,icon:const Icon(Icons.remove_circle_outline)),Text('$quantity'),IconButton(onPressed:()=>setState(()=>quantity++),icon:const Icon(Icons.add_circle_outline))]),
+      Row(children:[const Expanded(child:Text('购买数量')),IconButton(onPressed:quantity>1?()=>setState(()=>quantity--):null,icon:const Icon(Icons.remove_circle_outline)),Text('$quantity'),IconButton(onPressed:quantity<8?()=>setState(()=>quantity++):null,icon:const Icon(Icons.add_circle_outline))]),
       FilledButton(onPressed:sending||ticketTypeId==null?null:()=>order(),style:FilledButton.styleFrom(backgroundColor:navy,foregroundColor:gold),child:Text(sending?'提交中…':'创建票档订单')),
     ],
     if(widget.event.ticketMode=='assigned_seat'||widget.event.ticketMode=='both')...[
