@@ -663,18 +663,6 @@ class _MyTicketsPageState extends State<MyTicketsPage>{
         })),
   );
 }
-class MyCourseBookingsPage extends StatelessWidget {
-  const MyCourseBookingsPage({super.key});
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('我的课程预约')),body:ListView(padding:const EdgeInsets.all(22),children:[
-    Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:navy,borderRadius:BorderRadius.circular(18)),child:const Row(children:[Icon(Icons.school_outlined,color:gold,size:34),SizedBox(width:14),Expanded(child:Text('让热爱，从一次预约开始',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.bold)))])),
-    const SizedBox(height:18),
-    const Text('课程预约说明',style:TextStyle(color:navy,fontSize:18,fontWeight:FontWeight.bold)),
-    const SizedBox(height:8),
-    const Text('您可以在「艺术课程」中选择感兴趣的课程，填写学员姓名和联系电话提交预约。工作人员收到信息后会与您联系确认。',style:TextStyle(height:1.7,color:Colors.black54)),
-    const SizedBox(height:14),
-    const Text('当前版本暂未提供个人预约记录查询，后续接入会员账户后开放。',style:TextStyle(fontSize:12,color:Colors.black45)),
-  ]));
-}
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
   @override
