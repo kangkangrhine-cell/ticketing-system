@@ -8,6 +8,7 @@ const jwt = require('jsonwebtoken');
 const db = require('./db');
 const { requireAdmin } = require('./auth');
 const ticketingRoutes = require('./ticketing');
+const { startOrderExpiryWorker } = require('./order-expiry-worker');
 
 const app = express();
 const port = Number(process.env.PORT || 4000);
@@ -150,4 +151,4 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: '服务器内部错误' });
 });
 
-app.listen(port, () => console.log(`Rhine Arts Hall API listening on :${port}`));
+app.listen(port, () => { console.log(`Rhine Arts Hall API listening on :${port}`); startOrderExpiryWorker(); });
