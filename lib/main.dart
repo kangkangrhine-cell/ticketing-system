@@ -536,7 +536,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>{
   late Future<Map<String,dynamic>> future;
   @override void initState(){super.initState();future=load();}
   Future<Map<String,dynamic>> load()async{
-    final raw=await Api.get('/api/ticketing/orders/\${widget.orderId}');
+    final raw=await Api.get('/api/ticketing/orders/${widget.orderId}');
     if(raw is Map<String,dynamic> && raw['data'] is Map)return Map<String,dynamic>.from(raw['data'] as Map);
     if(raw is Map)return Map<String,dynamic>.from(raw);
     throw Exception('订单数据格式不正确');
@@ -555,17 +555,17 @@ class _OrderDetailPageState extends State<OrderDetailPage>{
         Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:navy,borderRadius:BorderRadius.circular(18)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           const Text('订单状态',style:TextStyle(color:Colors.white70,fontSize:12)),
           const SizedBox(height:8),Text(status,style:const TextStyle(color:gold,fontSize:22,fontWeight:FontWeight.bold)),
-          const SizedBox(height:12),Text('¥\${textOf(o['total_amount'])}',style:const TextStyle(color:Colors.white,fontSize:28,fontWeight:FontWeight.bold)),
+          const SizedBox(height:12),Text('¥${textOf(o['total_amount'])}',style:const TextStyle(color:Colors.white,fontSize:28,fontWeight:FontWeight.bold)),
         ])),
         const SizedBox(height:18),const Text('演出信息',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold,color:navy)),
         const SizedBox(height:8),Text(textOf(o['event_title'],'莱茵艺术厅演出'),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:16)),
-        Text('时间：\${dateOf(o['starts_at'])}',style:const TextStyle(color:Colors.black54)),
-        Text('场馆：\${textOf(o['venue'],'莱茵艺术厅')}',style:const TextStyle(color:Colors.black54)),
+        Text('时间：${dateOf(o['starts_at'])}',style:const TextStyle(color:Colors.black54)),
+        Text('场馆：${textOf(o['venue'],'莱茵艺术厅')}',style:const TextStyle(color:Colors.black54)),
         const SizedBox(height:18),const Text('票品明细',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold,color:navy)),
-        ...items.map((it)=>Card(color:Colors.white,elevation:0,child:ListTile(title:Text(textOf(it['item_name'],'演出票')),subtitle:Text('数量：\${textOf(it['quantity'])}'),trailing:Text('¥\${textOf(it['unit_price'])}')))),
+        ...items.map((it)=>Card(color:Colors.white,elevation:0,child:ListTile(title:Text(textOf(it['item_name'],'演出票')),subtitle:Text('数量：${textOf(it['quantity'])}'),trailing:Text('¥${textOf(it['unit_price'])}')))),
         const SizedBox(height:14),const Text('订单信息',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold,color:navy)),
-        SelectableText('订单号：\${textOf(o['order_no'])}'),
-        Text('创建时间：\${dateOf(o['created_at'])}'),
+        SelectableText('订单号：${textOf(o['order_no'])}'),
+        Text('创建时间：${dateOf(o['created_at'])}'),
         if(pending)const Padding(padding:EdgeInsets.only(top:14),child:Text('该订单尚未支付。当前版本暂未接入真实微信支付，请勿向个人账户转账。',style:TextStyle(color:Colors.deepOrange,fontSize:12))),
       ]));
     }),
