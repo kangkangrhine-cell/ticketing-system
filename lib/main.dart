@@ -111,15 +111,40 @@ class _MainShellState extends State<MainShell> {
   int index = 0;
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: IndexedStack(index: index, children: const [HomePage(), CoursesPage(), ProfilePage()]),
+    body: IndexedStack(index: index, children: const [HomePage(), ShowsPage(), CoursesPage(), ProfilePage()]),
     bottomNavigationBar: NavigationBar(selectedIndex: index,
       onDestinationSelected: (v) => setState(() => index = v),
       destinations: const [
         NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: '首页'),
-        NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: '课程'),
+        NavigationDestination(icon: Icon(Icons.confirmation_number_outlined), selectedIcon: Icon(Icons.confirmation_number), label: '演出购票'),
+        NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: '艺术课程'),
         NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: '我的'),
       ]),
   );
+}
+
+class ShowsPage extends StatefulWidget {
+  const ShowsPage({super.key});
+  @override
+  State<ShowsPage> createState() => _ShowsPageState();
+}
+class _ShowsPageState extends State<ShowsPage> {
+  late Future<List<Map<String,dynamic>>> future;
+  @override
+  void initState(){super.initState();future=load();}
+  Future<List<Map<String,dynamic>>> load() async => Api.rows(await Api.get('/api/events'));
+  Future<void> refresh() async {setState(()=>future=load());await future;}
+  @override
+  Widget build(BuildContext context)=>SafeArea(child:RefreshIndicator(onRefresh:refresh,child:ListView(padding:EdgeInsets.zero,children:[
+    const BrandHeader(title:'演出购票',subtitle:'发现精彩现场，选择心仪演出'),
+    FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(context,snap){
+      if(snap.connectionState==ConnectionState.waiting)return const Padding(padding:EdgeInsets.all(36),child:Center(child:CircularProgressIndicator()));
+      if(snap.hasError)return ErrorPanel(message:snap.error.toString(),retry:refresh);
+      final list=snap.data??[];
+      if(list.isEmpty)return const Padding(padding:EdgeInsets.all(28),child:Center(child:Text('暂无正在售票的演出')));
+      return Column(children:list.map((e)=>EventCard(event:ShowEvent(e))).toList());
+    })
+  ])));
 }
 class BrandHeader extends StatelessWidget {
   final String title, subtitle;
