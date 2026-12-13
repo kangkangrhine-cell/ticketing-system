@@ -16,6 +16,7 @@ const userAuth = (req,res,next) => {
 };
 
 // SMS delivery is deliberately disabled until a real provider is configured.
+const adminAuth=(req,res,next)=>{ const h=req.get('authorization')||''; try { const p=jwt.verify(h.startsWith('Bearer ')?h.slice(7):'',process.env.JWT_SECRET); if(p.role!=='admin')return res.status(403).json({error:'需要管理员权限'}); req.admin=p; next(); } catch { return res.status(401).json({error:'管理员登录凭证无效'}); } };
 router.post('/auth/sms/send', asyncRoute(async (req,res) => {
   const { phone } = req.body || {};
   if (!phoneOk(phone)) return res.status(400).json({error:'请输入正确的中国大陆手机号'});
@@ -123,4 +124,35 @@ router.get('/ticketing/orders', userAuth, asyncRoute(async(req,res)=>{
     [req.user.userId]);
   res.json({data:r.rows});
 }));
+// Admin inventory views and management.
+router.get('/admin/ticketing/events/:id/ticket-types',adminAuth,asyncRoute(async(req,res)=>{
+ const r=await db.query("SELECT id,event_id,name,price,capacity,sold_count,held_count,capacity-sold_count-held_count AS available,sale_enabled FROM event_ticket_types WHERE event_id=$1 ORDER BY price,id",[req.params.id]);
+ res.json({data:r.rows});
+}));
+router.get('/admin/ticketing/events/:id/seats',adminAuth,asyncRoute(async(req,res)=>{
+ const r=await db.query("SELECT id,section_name,row_label,seat_label,seat_code,price,status,hold_expires_at FROM event_seats WHERE event_id=$1 ORDER BY section_name,row_label,seat_label",[req.params.id]);
+ res.json({data:r.rows});
+}));
+router.put('/admin/ticketing/seats/:id/status',adminAuth,asyncRoute(async(req,res)=>{
+ const {status}=req.body||{}; if(!['available','blocked'].includes(status))return res.status(400).json({error:'仅可将座位设为可售或停用'});
+ const r=await db.query("UPDATE event_seats SET status=$1,hold_order_id=NULL,hold_expires_at=NULL WHERE id=$2 AND status IN ('available','blocked') RETURNING *",[status,req.params.id]);
+ if(!r.rowCount)return res.status(409).json({error:'座位不存在或已被锁定/售出'}); res.json({data:r.rows[0]});
+}));
+router.get('/admin/ticketing/orders',adminAuth,asyncRoute(async(req,res)=>{
+ const r=await db.query("SELECT o.id,o.order_no,o.status,o.total_amount,o.created_at,o.expires_at,u.phone,e.title AS event_title FROM ticket_orders o JOIN app_users u ON u.id=o.user_id JOIN events e ON e.id=o.event_id ORDER BY o.created_at DESC LIMIT 500");
+ res.json({data:r.rows});
+}));
+router.post('/admin/ticketing/events/:id/ticket-types',adminAuth,asyncRoute(async(req,res)=>{
+ const {name,price,capacity}=req.body||{};
+ if(typeof name!=='string'||!name.trim()||!Number.isFinite(Number(price))||Number(price)<0||!Number.isInteger(capacity)||capacity<0)return res.status(400).json({error:'票档名称、价格或库存不正确'});
+ const ev=await db.query('SELECT id FROM events WHERE id=$1',[req.params.id]); if(!ev.rowCount)return res.status(404).json({error:'演出不存在'});
+ const r=await db.query('INSERT INTO event_ticket_types(event_id,name,price,capacity) VALUES($1,$2,$3,$4) RETURNING *',[req.params.id,name.trim(),price,capacity]); res.status(201).json({data:r.rows[0]});
+}));
+router.put('/admin/ticketing/ticket-types/:id',adminAuth,asyncRoute(async(req,res)=>{
+ const {name,price,capacity,saleEnabled}=req.body||{};
+ if(typeof name!=='string'||!name.trim()||!Number.isFinite(Number(price))||Number(price)<0||!Number.isInteger(capacity)||capacity<0)return res.status(400).json({error:'票档字段不正确'});
+ const r=await db.query('UPDATE event_ticket_types SET name=$1,price=$2,capacity=$3,sale_enabled=$4 WHERE id=$5 AND capacity>=sold_count+held_count RETURNING *',[name.trim(),price,capacity,saleEnabled!==false,req.params.id]);
+ if(!r.rowCount)return res.status(409).json({error:'票档不存在或库存低于已售及锁定数量'}); res.json({data:r.rows[0]});
+}));
+
 module.exports = router;
