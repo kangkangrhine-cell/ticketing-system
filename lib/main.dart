@@ -534,8 +534,8 @@ class _MyTicketsPageState extends State<MyTicketsPage>{
               const SizedBox(height:14),QrImageView(data:code,size:176,backgroundColor:Colors.white),
               const SizedBox(height:8),SelectableText(code,style:const TextStyle(fontSize:11,color:Colors.black54)),
               const SizedBox(height:8),Text(valid?'待入场核验':'已使用 / 已失效',style:TextStyle(color:valid?Colors.green:Colors.grey,fontWeight:FontWeight.bold)),
-              const SizedBox(height:5),Text('订单号：\${textOf(t['order_no'])}',style:const TextStyle(fontSize:11,color:Colors.black45)),
-              Text('演出时间：\${dateOf(t['starts_at'])}',style:const TextStyle(fontSize:11,color:Colors.black45)),
+              const SizedBox(height:5),Text('订单号：${textOf(t['order_no'])}',style:const TextStyle(fontSize:11,color:Colors.black45)),
+              Text('演出时间：${dateOf(t['starts_at'])}',style:const TextStyle(fontSize:11,color:Colors.black45)),
             ])));
           }).toList());
         })),
