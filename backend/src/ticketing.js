@@ -288,16 +288,16 @@ router.post('/webhooks/payment',asyncRoute(async(req,res)=>{
   const client=await db.pool.connect();
   try{
     await client.query('BEGIN');
-    const prior=await client.query('SELECT order_id,payload_hash FROM payment_events WHERE provider=$1 AND provider_transaction_id=$2',[provider,transactionId]);
-    if(prior.rowCount){
-      const existing=await client.query('SELECT order_no FROM ticket_orders WHERE id=$1',[prior.rows[0].order_id]);
-      if(existing.rows[0]?.order_no!==orderNo){await client.query('ROLLBACK');return res.status(409).json({error:'交易流水已关联其他订单'});}
-      await client.query('COMMIT');
-      return res.json({ok:true,idempotent:true});
-    }
     const order=await client.query("SELECT id,order_no,status,total_amount,expires_at FROM ticket_orders WHERE order_no=$1 FOR UPDATE",[orderNo]);
     if(!order.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'订单不存在'});}
     const o=order.rows[0];
+    // Locking the order before checking the transaction ledger makes concurrent retries idempotent.
+    const prior=await client.query('SELECT order_id FROM payment_events WHERE provider=$1 AND provider_transaction_id=$2',[provider,transactionId]);
+    if(prior.rowCount){
+      if(String(prior.rows[0].order_id)!==String(o.id)){await client.query('ROLLBACK');return res.status(409).json({error:'交易流水已关联其他订单'});}
+      await client.query('COMMIT');
+      return res.json({ok:true,idempotent:true});
+    }
     if(Number(o.total_amount)!==Number(amount)){await client.query('ROLLBACK');return res.status(400).json({error:'支付金额与订单金额不一致'});}
     if(o.status!=='pending_payment'||new Date(o.expires_at)<=new Date()){await client.query('ROLLBACK');return res.status(409).json({error:'订单已取消、过期或已完成，请联系工作人员核实退款'});}
     await client.query('INSERT INTO payment_events(provider,provider_transaction_id,order_id,amount,payload_hash) VALUES($1,$2,$3,$4,$5)',[provider,transactionId,o.id,amount,payloadHash]);
