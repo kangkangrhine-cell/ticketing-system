@@ -518,14 +518,58 @@ class _MyOrdersPageState extends State<MyOrdersPage>{
     if(rows.isEmpty)return ListView(children:const [SizedBox(height:180),Center(child:Text('暂无演出订单'))]);
     return ListView(padding:const EdgeInsets.all(16),children:rows.map((o){
       final pending=textOf(o['status'])=='pending_payment';
-      return Card(color:Colors.white,elevation:0,margin:const EdgeInsets.only(bottom:10),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      return Card(color:Colors.white,elevation:0,margin:const EdgeInsets.only(bottom:10),child:InkWell(borderRadius:BorderRadius.circular(12),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>OrderDetailPage(orderId:textOf(o['id'])))),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text(textOf(o['event_title'],'演出'),style:const TextStyle(fontWeight:FontWeight.bold,color:navy,fontSize:16)),
         const SizedBox(height:6),Text('订单号：'+textOf(o['order_no']),style:const TextStyle(fontSize:11,color:Colors.black54)),
         Text('状态：'+textOf(o['status'])+'   金额：¥'+textOf(o['total_amount']),style:const TextStyle(fontSize:12)),
         if(pending)Align(alignment:Alignment.centerRight,child:TextButton(onPressed:busy?null:()=>cancel(o),child:const Text('取消订单',style:TextStyle(color:Colors.red))))
-      ])));
+      ]))));
     }).toList());
   })));
+}
+class OrderDetailPage extends StatefulWidget {
+  final String orderId;
+  const OrderDetailPage({super.key,required this.orderId});
+  @override State<OrderDetailPage> createState()=>_OrderDetailPageState();
+}
+class _OrderDetailPageState extends State<OrderDetailPage>{
+  late Future<Map<String,dynamic>> future;
+  @override void initState(){super.initState();future=load();}
+  Future<Map<String,dynamic>> load()async{
+    final raw=await Api.get('/api/ticketing/orders/\${widget.orderId}');
+    if(raw is Map<String,dynamic> && raw['data'] is Map)return Map<String,dynamic>.from(raw['data'] as Map);
+    if(raw is Map)return Map<String,dynamic>.from(raw);
+    throw Exception('订单数据格式不正确');
+  }
+  Future<void> refresh()async{setState(()=>future=load());await future;}
+  @override Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('订单详情')),
+    body:FutureBuilder<Map<String,dynamic>>(future:future,builder:(context,snap){
+      if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+      if(snap.hasError)return Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[Text(snap.error.toString(),textAlign:TextAlign.center),TextButton(onPressed:refresh,child:const Text('重新加载'))])));
+      final o=snap.data??{};
+      final items=(o['items'] as List? ??const []).whereType<Map>().map((x)=>Map<String,dynamic>.from(x)).toList();
+      final status=textOf(o['status']);
+      final pending=status=='pending_payment';
+      return RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(18),children:[
+        Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:navy,borderRadius:BorderRadius.circular(18)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('订单状态',style:TextStyle(color:Colors.white70,fontSize:12)),
+          const SizedBox(height:8),Text(status,style:const TextStyle(color:gold,fontSize:22,fontWeight:FontWeight.bold)),
+          const SizedBox(height:12),Text('¥\${textOf(o['total_amount'])}',style:const TextStyle(color:Colors.white,fontSize:28,fontWeight:FontWeight.bold)),
+        ])),
+        const SizedBox(height:18),const Text('演出信息',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold,color:navy)),
+        const SizedBox(height:8),Text(textOf(o['event_title'],'莱茵艺术厅演出'),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:16)),
+        Text('时间：\${dateOf(o['starts_at'])}',style:const TextStyle(color:Colors.black54)),
+        Text('场馆：\${textOf(o['venue'],'莱茵艺术厅')}',style:const TextStyle(color:Colors.black54)),
+        const SizedBox(height:18),const Text('票品明细',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold,color:navy)),
+        ...items.map((it)=>Card(color:Colors.white,elevation:0,child:ListTile(title:Text(textOf(it['item_name'],'演出票')),subtitle:Text('数量：\${textOf(it['quantity'])}'),trailing:Text('¥\${textOf(it['unit_price'])}')))),
+        const SizedBox(height:14),const Text('订单信息',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold,color:navy)),
+        SelectableText('订单号：\${textOf(o['order_no'])}'),
+        Text('创建时间：\${dateOf(o['created_at'])}'),
+        if(pending)const Padding(padding:EdgeInsets.only(top:14),child:Text('该订单尚未支付。当前版本暂未接入真实微信支付，请勿向个人账户转账。',style:TextStyle(color:Colors.deepOrange,fontSize:12))),
+      ]));
+    }),
+  );
 }
 class MyTicketsPage extends StatefulWidget {
   const MyTicketsPage({super.key});
