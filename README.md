@@ -1,25 +1,38 @@
 # 莱茵艺术厅票务系统
 
-面向单一剧院的演出、课程与票务平台，不是多商户票务商城。
+面向莱茵艺术厅的单剧院演出、课程、会员与票务管理平台。
 
 ## 项目组成
-- `lib/`：Flutter Android 观众端 APP 原型
-- `admin-web/`：剧院管理后台网页原型
-- `backend/`：Node.js + Express + PostgreSQL API 服务基础版
-- `docs/`：产品范围与接口规划
+- `lib/`：Flutter Android 观众端 APP。
+- `admin-web/`：剧院管理后台网页。
+- `backend/`：Node.js + Express + PostgreSQL API。
+- `backend/migrations/`：按编号顺序执行的数据库迁移。
 
-## 后端 API 本地启动
-详见 [backend/README.md](backend/README.md)。快速步骤：
-1. 在 `backend` 目录复制 `.env.example` 为 `.env`，配置随机 JWT 密钥和管理员 bcrypt 密码哈希。
-2. 启动数据库：`docker compose up -d db`
-3. 安装并启动 API：`npm install && npm run dev`
-4. 健康检查：`http://localhost:4000/api/health`
+## 已实现
+- 演出列表、详情、分类搜索与后台演出管理。
+- 票档库存管理、座位批量导入、座位状态管理。
+- 会员资料读取与编辑、课程预约、个人预约记录及取消。
+- 待支付订单创建、票档/座位临时锁定、订单详情与取消、超时释放库存。
+- 支付回调 HMAC-SHA256 验签与交易流水幂等记录；验签成功后更新库存、确认订单并生成电子票。
+- 观众端电子票列表、后台订单查询、电子票核销。
+- 后台课程预约处理状态更新。
+- CI 自动检查后端 JS、后台内嵌 JS、全量数据库迁移与 Android APK 构建。
 
-## 当前阶段状态
-- Flutter：可交互 UI 原型，尚未连接 API。
-- 管理后台：可交互网页原型，当前数据保存在浏览器 localStorage，尚未连接 API。
-- 后端：已建立 PostgreSQL 表结构、健康检查、管理员 JWT 登录、演出/课程管理接口及课程预约接口。
-- 订单、真实支付、并发锁座、电子票核销、微信登录：尚未实现。
+## 本地启动
+1. 安装 Node.js 20+、Flutter stable 和 Docker Desktop。
+2. 进入 `backend`，复制 `.env.example` 为 `.env`，配置至少32位随机 `JWT_SECRET`、管理员 bcrypt 密码哈希和数据库连接。
+3. 在 `backend` 目录启动数据库：`docker compose up -d db`。
+4. 安装后端依赖：`npm install`。
+5. 执行数据库迁移：`npm run migrate`。已有数据时先备份。
+6. 启动 API：`npm run dev`，健康检查：`http://localhost:4000/api/health`。
+7. 用静态网页服务器打开 `admin-web/index.html`，在后台填写 API 地址并登录。
+8. Flutter APP 在“我的 - 服务器连接设置”中配置电脑或服务器可访问的 API 地址；Android 模拟器和真机不能把 `localhost` 当作开发电脑地址。
 
-## 重要
-当前为开发基础版，不可直接用于真实售票运营。上线前必须将管理后台和 Flutter 客户端接入 API，配置 HTTPS、正式密钥、生产数据库、备份、支付回调验签、库存锁定和完整测试。
+## 仍需外部配置/正式接入
+- **短信登录**：短信服务商账号、签名、模板及服务端凭证；当前不会发送模拟验证码。
+- **微信支付/支付宝**：商户号、应用 ID、API 证书/私钥、回调公网 HTTPS 地址和服务商适配器。当前可创建待支付订单，但没有真实付款入口，不会扣款；支付回调接口采用本项目的 HMAC 规范，不能直接冒充微信/支付宝原生回调。
+- **真实座位图**：需要剧院确认的区域、排、座、价格表后导入。
+- **生产部署**：HTTPS、正式 CORS 域名、密钥管理、数据库备份、日志监控和支付退款流程。
+
+## 安全提示
+不要把真实 JWT 密钥、管理员密码、短信/支付凭证提交到 GitHub。生产环境请使用独立密钥和最小权限数据库账户。真实售票上线前必须完成支付服务商适配、退款对账、压力测试和现场核销演练。
