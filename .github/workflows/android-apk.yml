@@ -39,6 +39,7 @@ jobs:
         run: |
           node --check backend/src/server.js
           node --check backend/src/ticketing.js
+          node --check backend/src/payment-providers.js
           node --check backend/src/migrate.js
           node --check backend/src/order-expiry-worker.js
       - name: Validate admin dashboard JavaScript syntax
@@ -70,6 +71,7 @@ jobs:
         run: |
           node --check backend/src/server.js
           node --check backend/src/ticketing.js
+          node --check backend/src/payment-providers.js
           node --check backend/src/migrate.js
 
       - name: Install Flutter
