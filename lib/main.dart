@@ -294,7 +294,28 @@ class _EventDetailPageState extends State<EventDetailPage> {
     } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));} finally{if(mounted)setState(()=>sending=false);}
   }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('演出详情')),body:ListView(padding:const EdgeInsets.all(20),children:[
-    ClipRRect(borderRadius:BorderRadius.circular(18),child:SizedBox(height:190,width:double.infinity,child:widget.event.posterUrl.isEmpty?Container(decoration:const BoxDecoration(gradient:LinearGradient(colors:[navy,Color(0xFF65768A)])),child:const Center(child:Icon(Icons.graphic_eq,color:gold,size:70))):Image.network(widget.event.posterUrl,fit:BoxFit.cover,errorBuilder:(_,__,___)=>Container(color:navy,child:const Center(child:Icon(Icons.graphic_eq,color:gold,size:70))))))),
+    ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: SizedBox(
+        height: 190,
+        width: double.infinity,
+        child: widget.event.posterUrl.isEmpty
+            ? Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(colors: [navy, Color(0xFF65768A)]),
+                ),
+                child: const Center(child: Icon(Icons.graphic_eq, color: gold, size: 70)),
+              )
+            : Image.network(
+                widget.event.posterUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  color: navy,
+                  child: const Center(child: Icon(Icons.graphic_eq, color: gold, size: 70)),
+                ),
+              ),
+      ),
+    ),
     const SizedBox(height:16),Text(widget.event.title,style:const TextStyle(fontSize:23,fontWeight:FontWeight.bold,color:navy)),
     const SizedBox(height:8),Text(widget.event.date),Text(widget.event.venue),Text('票价 ${widget.event.price}'),
     const SizedBox(height:16),Text(widget.event.description),
