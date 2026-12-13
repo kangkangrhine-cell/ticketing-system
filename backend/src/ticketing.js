@@ -147,6 +147,36 @@ router.get('/admin/ticketing/events/:id/seats',adminAuth,asyncRoute(async(req,re
  const r=await db.query("SELECT id,section_name,row_label,seat_label,seat_code,price,status,hold_expires_at FROM event_seats WHERE event_id=$1 ORDER BY section_name,row_label,seat_label",[req.params.id]);
  res.json({data:r.rows});
 }));
+
+router.post('/admin/ticketing/events/:id/seats',adminAuth,asyncRoute(async(req,res)=>{
+ const seats=req.body?.seats;
+ if(!Array.isArray(seats)||seats.length<1||seats.length>1000)return res.status(400).json({error:'请一次导入1至1000个座位'});
+ const seen=new Set();
+ for(const x of seats){
+   if(!x||typeof x.sectionName!=='string'||!x.sectionName.trim()||typeof x.rowLabel!=='string'||!x.rowLabel.trim()||
+      typeof x.seatLabel!=='string'||!x.seatLabel.trim()||typeof x.seatCode!=='string'||!x.seatCode.trim()||
+      !Number.isFinite(Number(x.price))||Number(x.price)<0)return res.status(400).json({error:'座位区域、排号、座号、编码或价格不正确'});
+   const code=x.seatCode.trim();if(seen.has(code))return res.status(400).json({error:'导入数据中存在重复座位编码：'+code});seen.add(code);
+ }
+ const client=await db.pool.connect();
+ try{
+   await client.query('BEGIN');
+   const ev=await client.query('SELECT id FROM events WHERE id=$1',[req.params.id]);
+   if(!ev.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'演出不存在'});}
+   for(const x of seats)await client.query(
+     'INSERT INTO event_seats(event_id,section_name,row_label,seat_label,seat_code,price) VALUES($1,$2,$3,$4,$5,$6)',
+     [req.params.id,x.sectionName.trim(),x.rowLabel.trim(),x.seatLabel.trim(),x.seatCode.trim(),Number(x.price)]);
+   await client.query('COMMIT');
+   res.status(201).json({created:seats.length});
+ }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'该演出已存在相同座位编码'});throw e;}finally{client.release();}
+}));
+router.put('/admin/course-bookings/:id/status',adminAuth,asyncRoute(async(req,res)=>{
+ const {status}=req.body||{};
+ if(!['pending','contacted','cancelled'].includes(status))return res.status(400).json({error:'预约状态不正确'});
+ const r=await db.query('UPDATE course_bookings SET status=$1 WHERE id=$2 RETURNING id,status',[status,req.params.id]);
+ if(!r.rowCount)return res.status(404).json({error:'预约记录不存在'});
+ res.json({data:r.rows[0]});
+}));
 router.put('/admin/ticketing/seats/:id/status',adminAuth,asyncRoute(async(req,res)=>{
  const {status}=req.body||{}; if(!['available','blocked'].includes(status))return res.status(400).json({error:'仅可将座位设为可售或停用'});
  const r=await db.query("UPDATE event_seats SET status=$1,hold_order_id=NULL,hold_expires_at=NULL WHERE id=$2 AND status IN ('available','blocked') RETURNING *",[status,req.params.id]);
