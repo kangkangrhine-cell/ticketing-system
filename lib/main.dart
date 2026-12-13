@@ -606,6 +606,7 @@ class _PaymentPageState extends State<PaymentPage>{
   String? error;
   String orderStatus='pending_payment';
   Timer? statusTimer;
+  @override void initState(){super.initState();refreshStatus();}
   @override void dispose(){statusTimer?.cancel();super.dispose();}
   void beginStatusPolling(){statusTimer?.cancel();statusTimer=Timer.periodic(const Duration(seconds:5),(_)=>refreshStatus());}
   Future<void> startPayment()async{
