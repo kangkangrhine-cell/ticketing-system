@@ -462,22 +462,39 @@ class _PhoneLoginPageState extends State<PhoneLoginPage> {
 }
 class MyOrdersPage extends StatefulWidget {
   const MyOrdersPage({super.key});
-  @override
-  State<MyOrdersPage> createState() => _MyOrdersPageState();
+  @override State<MyOrdersPage> createState()=>_MyOrdersPageState();
 }
-class _MyOrdersPageState extends State<MyOrdersPage> {
+class _MyOrdersPageState extends State<MyOrdersPage>{
   late Future<List<Map<String,dynamic>>> future;
-  @override
-  void initState(){super.initState();future=load();}
-  Future<List<Map<String,dynamic>>> load() async => Api.rows(await Api.get('/api/ticketing/orders'));
-  Future<void> refresh() async {setState(()=>future=load());await future;}
-  @override
-  Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('我的演出订单')),body:RefreshIndicator(onRefresh:refresh,child:FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(context,snap){
+  bool busy=false;
+  @override void initState(){super.initState();future=load();}
+  Future<List<Map<String,dynamic>>> load()async=>Api.rows(await Api.get('/api/ticketing/orders'));
+  Future<void> refresh()async{setState(()=>future=load());await future;}
+  Future<void> cancel(Map<String,dynamic> order)async{
+    final id=textOf(order['id']);
+    final yes=await showDialog<bool>(context:context,builder:(_)=>AlertDialog(
+      title:const Text('取消订单'),content:const Text('确定取消这笔未支付订单吗？取消后锁定的票档或座位将释放。'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('暂不取消')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('确认取消'))]));
+    if(yes!=true)return;
+    setState(()=>busy=true);
+    try{await Api.post('/api/ticketing/orders/$id/cancel',{});if(mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('订单已取消')));await refresh();}}
+    catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('我的演出订单')),body:RefreshIndicator(onRefresh:refresh,child:FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(context,snap){
     if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
     if(snap.hasError)return Center(child:Text(snap.error.toString()));
     final rows=snap.data??[];
-    if(rows.isEmpty)return const Center(child:Text('暂无演出订单'));
-    return ListView(padding:const EdgeInsets.all(16),children:rows.map((o)=>Card(color:Colors.white,elevation:0,child:ListTile(title:Text(textOf(o['event_title'],'演出')),subtitle:Text('订单号：'+textOf(o['order_no'])+'\n状态：'+textOf(o['status'])),trailing:Text('¥'+textOf(o['total_amount']))))).toList());
+    if(rows.isEmpty)return ListView(children:const [SizedBox(height:180),Center(child:Text('暂无演出订单'))]);
+    return ListView(padding:const EdgeInsets.all(16),children:rows.map((o){
+      final pending=textOf(o['status'])=='pending_payment';
+      return Card(color:Colors.white,elevation:0,margin:const EdgeInsets.only(bottom:10),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(textOf(o['event_title'],'演出'),style:const TextStyle(fontWeight:FontWeight.bold,color:navy,fontSize:16)),
+        const SizedBox(height:6),Text('订单号：'+textOf(o['order_no']),style:const TextStyle(fontSize:11,color:Colors.black54)),
+        Text('状态：'+textOf(o['status'])+'   金额：¥'+textOf(o['total_amount']),style:const TextStyle(fontSize:12)),
+        if(pending)Align(alignment:Alignment.centerRight,child:TextButton(onPressed:busy?null:()=>cancel(o),child:const Text('取消订单',style:TextStyle(color:Colors.red))))
+      ])));
+    }).toList());
   })));
 }
 class SettingsPage extends StatefulWidget {
