@@ -68,16 +68,6 @@ app.get('/api/courses', asyncRoute(async (_req, res) => {
   const result = await db.query(`SELECT id,title,category,description,price_label,status FROM courses WHERE status='enrolling' ORDER BY created_at DESC`);
   res.json({ data: result.rows });
 }));
-app.post('/api/courses/:id/bookings', asyncRoute(async (req, res) => {
-  const { contactName, phone, note = '' } = req.body || {};
-  if (!text(contactName, 100) || !text(phone, 30) || !optionalText(note, 1000)) return res.status(400).json({ error: '请填写有效的姓名、手机号和备注' });
-  const course = await db.query(`SELECT id FROM courses WHERE id=$1 AND status='enrolling'`, [req.params.id]);
-  if (!course.rowCount) return res.status(404).json({ error: '课程不存在或暂未开放预约' });
-  const result = await db.query(`INSERT INTO course_bookings(course_id,contact_name,phone,note) VALUES($1,$2,$3,$4) RETURNING id,status,created_at`,
-    [req.params.id, contactName.trim(), phone.trim(), note]);
-  res.status(201).json({ data: result.rows[0] });
-}));
-
 app.use('/api', ticketingRoutes);
 
 app.use('/api/admin', requireAdmin);
