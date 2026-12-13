@@ -36,6 +36,20 @@ Node.js + Express + PostgreSQL。用于连接管理后台与 Flutter Android 客
 - `GET/POST /api/admin/courses`
 - `PUT/DELETE /api/admin/courses/:id`
 - `GET /api/admin/course-bookings`
+- `PUT /api/admin/course-bookings/:id/status`：更新预约处理状态
+- `GET /api/admin/ticketing/orders`：查询演出订单
+- `GET /api/admin/ticketing/tickets`：查询已出票记录
+- `POST /api/admin/ticketing/tickets/:code/checkin`：核销有效电子票
+- `GET /api/admin/ticketing/events/:id/ticket-types`、`POST /api/admin/ticketing/events/:id/ticket-types`：查询/新增票档
+- `PUT /api/admin/ticketing/ticket-types/:id`：调整票档价格、库存与销售状态
+- `GET /api/admin/ticketing/events/:id/seats`、`POST /api/admin/ticketing/events/:id/seats`：查询/批量导入座位
+- `PUT /api/admin/ticketing/seats/:id/status`：停用或恢复未售座位
+
+### 订单与支付边界
+- `POST /api/ticketing/orders` 创建15分钟待支付订单并锁定票档库存/指定座位；`POST /api/ticketing/orders/:id/cancel` 取消待支付订单并释放锁定库存。
+- `GET /api/ticketing/orders`、`GET /api/ticketing/orders/:id` 查询本人订单；`GET /api/ticketing/tickets` 查询本人电子票。
+- `POST /api/webhooks/payment` 仅接受 HMAC-SHA256 验签通过的支付回调，按交易流水幂等处理；验签成功且订单未过期后才确认支付、扣减锁定库存并出票。
+- 目前没有接入微信支付/支付宝的下单 SDK、商户证书和支付参数生成，因此不会产生真实支付二维码或扣款。正式支付前必须完成对应支付服务商适配，并使用真实商户回调签名密钥配置 `PAYMENT_WEBHOOK_SECRET`。
 
 ### 演出字段约定
 `title, category, description, venue, startsAt, basePrice, ticketMode, status, posterUrl`
