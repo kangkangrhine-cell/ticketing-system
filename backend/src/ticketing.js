@@ -117,6 +117,20 @@ router.post('/ticketing/orders', userAuth, asyncRoute(async(req,res)=>{
   } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
 }));
 
+router.get('/ticketing/orders/:id', userAuth, asyncRoute(async(req,res)=>{
+  const order=await db.query(
+    `SELECT o.id,o.order_no,o.status,o.total_amount,o.expires_at,o.created_at,o.updated_at,
+      e.title AS event_title,e.starts_at,e.venue
+     FROM ticket_orders o JOIN events e ON e.id=o.event_id
+     WHERE o.id=$1 AND o.user_id=$2`,
+    [req.params.id,req.user.userId]);
+  if(!order.rowCount)return res.status(404).json({error:'订单不存在'});
+  const items=await db.query(
+    `SELECT id,item_name,unit_price,quantity,ticket_type_id,seat_id
+     FROM ticket_order_items WHERE order_id=$1 ORDER BY id`,
+    [req.params.id]);
+  res.json({data:{...order.rows[0],items:items.rows}});
+}));
 router.get('/ticketing/orders', userAuth, asyncRoute(async(req,res)=>{
   const r=await db.query(
     `SELECT o.id,o.order_no,o.status,o.total_amount,o.expires_at,o.created_at,e.title AS event_title,e.starts_at
