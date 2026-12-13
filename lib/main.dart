@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -604,6 +605,9 @@ class _PaymentPageState extends State<PaymentPage>{
   bool loading=false;
   String? error;
   String orderStatus='pending_payment';
+  Timer? statusTimer;
+  @override void dispose(){statusTimer?.cancel();super.dispose();}
+  void beginStatusPolling(){statusTimer?.cancel();statusTimer=Timer.periodic(const Duration(seconds:5),(_)=>refreshStatus());}
   Future<void> startPayment()async{
     setState(()=>loading=true);
     try{
@@ -611,6 +615,7 @@ class _PaymentPageState extends State<PaymentPage>{
       final data=result is Map?result['data']:null;
       if(!mounted)return;
       setState(()=>qrCodeUrl=textOf(data is Map?data['qrCodeUrl']:null));
+      if(qrCodeUrl!=null&&qrCodeUrl!.isNotEmpty)beginStatusPolling();
     }catch(e){if(mounted)setState(()=>error=e.toString());}
     finally{if(mounted)setState(()=>loading=false);}
   }
@@ -620,6 +625,7 @@ class _PaymentPageState extends State<PaymentPage>{
       final data=result is Map?result['data']:null;
       if(!mounted)return;
       setState(()=>orderStatus=textOf(data is Map?data['status']:null,'pending_payment'));
+      if(orderStatus!='pending_payment')statusTimer?.cancel();
       if(orderStatus=='paid')ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('支付成功，电子票已生成，请前往我的电子票查看。')));
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
   }
@@ -640,9 +646,10 @@ class _PaymentPageState extends State<PaymentPage>{
       ],selected:{provider},onSelectionChanged:orderStatus=='paid'?null:(v)=>setState((){provider=v.first;qrCodeUrl=null;error=null;})),
       const SizedBox(height:18),
       if(orderStatus=='paid')const Card(child:Padding(padding:EdgeInsets.all(20),child:Column(children:[Icon(Icons.check_circle,color:Colors.green,size:48),SizedBox(height:8),Text('支付成功，电子票已出票')]))),
-      if(orderStatus!='paid')FilledButton(onPressed:loading?null:startPayment,style:FilledButton.styleFrom(backgroundColor:navy,foregroundColor:gold,padding:const EdgeInsets.all(15)),child:loading?const CircularProgressIndicator():Text(qrCodeUrl==null?'生成${provider=='wechat'?'微信':'支付宝'}付款码':'重新生成付款码')),
+      if(orderStatus=='expired'||orderStatus=='cancelled')const Padding(padding:EdgeInsets.symmetric(vertical:12),child:Text('该订单已失效，请返回演出页面重新购票。',style:TextStyle(color:Colors.red))),
+      if(orderStatus=='pending_payment')FilledButton(onPressed:loading?null:startPayment,style:FilledButton.styleFrom(backgroundColor:navy,foregroundColor:gold,padding:const EdgeInsets.all(15)),child:loading?const CircularProgressIndicator():Text(qrCodeUrl==null?'生成${provider=='wechat'?'微信':'支付宝'}付款码':'重新生成付款码')),
       if(error!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(error!,style:const TextStyle(color:Colors.red))),
-      if(qrCodeUrl!=null&&orderStatus!='paid')Card(color:Colors.white,child:Padding(padding:const EdgeInsets.all(18),child:Column(children:[
+      if(qrCodeUrl!=null&&orderStatus=='pending_payment')Card(color:Colors.white,child:Padding(padding:const EdgeInsets.all(18),child:Column(children:[
         QrImageView(data:qrCodeUrl!,size:220,backgroundColor:Colors.white),
         const SizedBox(height:12),Text('请使用${provider=='wechat'?'微信':'支付宝'}扫描二维码完成付款',textAlign:TextAlign.center,style:const TextStyle(color:navy,fontWeight:FontWeight.w600)),
         const SizedBox(height:6),const Text('请勿向个人账户转账。支付完成后点击下方刷新状态。',style:TextStyle(color:Colors.black54,fontSize:12),textAlign:TextAlign.center),
