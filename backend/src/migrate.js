@@ -11,7 +11,7 @@ async function main() {
       applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
     const dir = path.join(__dirname, '..', 'migrations');
-    const files = fs.readdirSync(dir).filter(x => /^\\d+.*\\.sql$/.test(x)).sort();
+    const files = fs.readdirSync(dir).filter(x => x.endsWith('.sql') && x.length > 0 && x[0] >= '0' && x[0] <= '9').sort();
     for (const filename of files) {
       const exists = await client.query('SELECT 1 FROM schema_migrations WHERE filename=$1', [filename]);
       if (exists.rowCount) { console.log('Already applied:', filename); continue; }
