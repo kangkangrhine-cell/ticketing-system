@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const db = require('./db');
+const paymentProviders = require('./payment-providers');
 
 const router = express.Router();
 const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
@@ -117,6 +118,36 @@ router.post('/ticketing/orders', userAuth, asyncRoute(async(req,res)=>{
     await client.query('COMMIT');
     res.status(201).json({data:order.rows[0]});
   } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+}));
+
+
+router.post('/ticketing/orders/:id/payments',userAuth,asyncRoute(async(req,res)=>{
+  const provider=req.body?.provider;
+  if(!['wechat','alipay'].includes(provider))return res.status(400).json({error:'请选择微信支付或支付宝'});
+  const found=await db.query(
+    "SELECT o.id,o.order_no,o.status,o.total_amount,o.expires_at,e.title AS event_title FROM ticket_orders o JOIN events e ON e.id=o.event_id WHERE o.id=$1 AND o.user_id=$2",
+    [req.params.id,req.user.userId]);
+  if(!found.rowCount)return res.status(404).json({error:'订单不存在'});
+  const order=found.rows[0];
+  if(order.status!=='pending_payment'||new Date(order.expires_at)<=new Date())return res.status(409).json({error:'订单已过期或不可支付'});
+  const existing=await db.query("SELECT qr_code_url,status,expires_at FROM payment_attempts WHERE order_id=$1 AND provider=$2",[order.id,provider]);
+  if(existing.rowCount&&existing.rows[0].status==='created'&&new Date(existing.rows[0].expires_at)>new Date()){
+    return res.json({data:{provider,qrCodeUrl:existing.rows[0].qr_code_url,expiresAt:existing.rows[0].expires_at}});
+  }
+  const created=provider==='wechat'
+    ? await paymentProviders.createWechatNative(order,order.event_title)
+    : await paymentProviders.createAlipayPrecreate(order,order.event_title);
+  const saved=await db.query(
+    `INSERT INTO payment_attempts(order_id,provider,provider_trade_no,qr_code_url,status,expires_at,raw_response)
+     VALUES($1,$2,$3,$4,'created',$5,$6::jsonb)
+     ON CONFLICT(order_id,provider) DO UPDATE SET provider_trade_no=EXCLUDED.provider_trade_no,
+       qr_code_url=EXCLUDED.qr_code_url,status='created',expires_at=EXCLUDED.expires_at,
+       raw_response=EXCLUDED.raw_response,updated_at=NOW()
+     WHERE payment_attempts.status<>'paid'
+     RETURNING qr_code_url,status,expires_at`,
+    [order.id,provider,created.providerTradeNo,created.qrCodeUrl,order.expires_at,JSON.stringify(created.raw)]);
+  if(!saved.rowCount)return res.status(409).json({error:'该渠道订单已支付，请刷新订单状态'});
+  res.status(201).json({data:{provider,qrCodeUrl:saved.rows[0].qr_code_url,expiresAt:saved.rows[0].expires_at}});
 }));
 
 router.get('/ticketing/orders/:id', userAuth, asyncRoute(async(req,res)=>{
@@ -272,35 +303,23 @@ router.get('/ticketing/tickets',userAuth,asyncRoute(async(req,res)=>{
   res.json({data:r.rows});
 }));
 
-router.post('/webhooks/payment',asyncRoute(async(req,res)=>{
-  const secret=process.env.PAYMENT_WEBHOOK_SECRET;
-  const signature=req.get('x-rhine-signature')||'';
-  if(!secret||!req.rawBody)return res.status(503).json({error:'支付回调尚未配置'});
-  const expected=crypto.createHmac('sha256',secret).update(req.rawBody).digest('hex');
-  const a=Buffer.from(signature,'hex'),b=Buffer.from(expected,'hex');
-  if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({error:'支付回调签名无效'});
-  const body=req.body||{};
-  const {orderNo,transactionId,amount,status}=body;
-  if(typeof orderNo!=='string'||typeof transactionId!=='string'||!transactionId||!Number.isFinite(Number(amount))||status!=='paid')
-    return res.status(400).json({error:'支付回调字段不完整'});
-  const provider=(process.env.PAYMENT_PROVIDER||'custom').trim();
-  const payloadHash=crypto.createHash('sha256').update(req.rawBody).digest('hex');
+
+async function settleVerifiedPayment(provider,orderNo,transactionId,amount,rawBody){
   const client=await db.pool.connect();
   try{
     await client.query('BEGIN');
     const order=await client.query("SELECT id,order_no,status,total_amount,expires_at FROM ticket_orders WHERE order_no=$1 FOR UPDATE",[orderNo]);
-    if(!order.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'订单不存在'});}
+    if(!order.rowCount)throw new Error('订单不存在');
     const o=order.rows[0];
-    // Locking the order before checking the transaction ledger makes concurrent retries idempotent.
     const prior=await client.query('SELECT order_id FROM payment_events WHERE provider=$1 AND provider_transaction_id=$2',[provider,transactionId]);
     if(prior.rowCount){
-      if(String(prior.rows[0].order_id)!==String(o.id)){await client.query('ROLLBACK');return res.status(409).json({error:'交易流水已关联其他订单'});}
-      await client.query('COMMIT');
-      return res.json({ok:true,idempotent:true});
+      if(String(prior.rows[0].order_id)!==String(o.id))throw new Error('支付流水已关联其他订单');
+      await client.query('COMMIT');return {idempotent:true};
     }
-    if(Number(o.total_amount)!==Number(amount)){await client.query('ROLLBACK');return res.status(400).json({error:'支付金额与订单金额不一致'});}
-    if(o.status!=='pending_payment'||new Date(o.expires_at)<=new Date()){await client.query('ROLLBACK');return res.status(409).json({error:'订单已取消、过期或已完成，请联系工作人员核实退款'});}
-    await client.query('INSERT INTO payment_events(provider,provider_transaction_id,order_id,amount,payload_hash) VALUES($1,$2,$3,$4,$5)',[provider,transactionId,o.id,amount,payloadHash]);
+    if(Number(o.total_amount)!==Number(amount))throw new Error('支付金额与订单金额不一致');
+    if(o.status!=='pending_payment'||new Date(o.expires_at)<=new Date())throw new Error('订单已过期或已取消，需人工核实退款');
+    await client.query('INSERT INTO payment_events(provider,provider_transaction_id,order_id,amount,payload_hash) VALUES($1,$2,$3,$4,$5)',
+      [provider,transactionId,o.id,amount,crypto.createHash('sha256').update(rawBody).digest('hex')]);
     const items=await client.query('SELECT id,ticket_type_id,seat_id,quantity FROM ticket_order_items WHERE order_id=$1 ORDER BY id',[o.id]);
     for(const item of items.rows){
       if(item.ticket_type_id){
@@ -311,14 +330,34 @@ router.post('/webhooks/payment',asyncRoute(async(req,res)=>{
         const seat=await client.query("UPDATE event_seats SET status='sold',hold_order_id=NULL,hold_expires_at=NULL WHERE id=$1 AND hold_order_id=$2 AND status='held' RETURNING id",[item.seat_id,o.id]);
         if(!seat.rowCount)throw new Error('座位锁定状态异常，需人工核查');
       }
-      for(let n=0;n<item.quantity;n++){
-        await client.query('INSERT INTO issued_tickets(order_item_id,ticket_code) VALUES($1,$2)',[item.id,crypto.randomBytes(18).toString('hex').toUpperCase()]);
-      }
+      for(let n=0;n<item.quantity;n++)await client.query('INSERT INTO issued_tickets(order_item_id,ticket_code) VALUES($1,$2)',[item.id,crypto.randomBytes(18).toString('hex').toUpperCase()]);
     }
     await client.query("UPDATE ticket_orders SET status='paid',paid_at=NOW(),updated_at=NOW() WHERE id=$1",[o.id]);
-    await client.query('COMMIT');
-    res.json({ok:true,issued:true});
+    await client.query("UPDATE payment_attempts SET status='paid',provider_trade_no=COALESCE(provider_trade_no,$1),updated_at=NOW() WHERE order_id=$2 AND provider=$3",[transactionId,o.id,provider]);
+    await client.query('COMMIT');return {issued:true};
   }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
+}
+
+router.post('/webhooks/wechat',asyncRoute(async(req,res)=>{
+  if(!req.rawBody||!paymentProviders.verifyWechatNotification(req.headers,req.rawBody))return res.status(401).json({code:'FAIL',message:'签名验证失败'});
+  try{
+    const notification=req.body;
+    if(notification.event_type!=='TRANSACTION.SUCCESS')return res.json({code:'SUCCESS',message:'已接收非成功通知'});
+    const data=paymentProviders.decryptWechatResource(notification.resource);
+    const amount=paymentProviders.amountYuan(data.amount?.total);
+    await settleVerifiedPayment('wechat',data.out_trade_no,data.transaction_id,amount,req.rawBody);
+    return res.json({code:'SUCCESS',message:'成功'});
+  }catch(e){console.error('WeChat payment notification failed:',e.message);return res.status(500).json({code:'FAIL',message:'处理失败'});}
+}));
+
+router.post('/webhooks/alipay',asyncRoute(async(req,res)=>{
+  try{
+    if(!paymentProviders.verifyAlipayNotification(req.body||{}))return res.status(401).send('failure');
+    const p=req.body;
+    if(!['TRADE_SUCCESS','TRADE_FINISHED'].includes(p.trade_status))return res.send('success');
+    await settleVerifiedPayment('alipay',p.out_trade_no,p.trade_no,Number(p.total_amount),req.rawBody||Buffer.from(JSON.stringify(p)));
+    return res.send('success');
+  }catch(e){console.error('Alipay payment notification failed:',e.message);return res.status(500).send('failure');}
 }));
 
 router.get('/admin/ticketing/tickets',adminAuth,asyncRoute(async(req,res)=>{
