@@ -44,7 +44,9 @@ async function createWechatNative(order, eventTitle) {
   const response = await fetch('https://api.mch.weixin.qq.com' + path, {
     method: 'POST', headers: { Authorization: auth.authorization, Accept: 'application/json', 'Content-Type': 'application/json' }, body
   });
-  const data = await response.json().catch(() => ({}));
+  const responseText = await response.text();
+  if (!verifyWechatNotification(response.headers, Buffer.from(responseText, 'utf8'))) throw new Error('微信支付接口响应验签失败');
+  const data = JSON.parse(responseText || '{}');
   if (!response.ok || !data.code_url) throw new Error('微信支付下单失败：' + (data.message || response.status));
   return { qrCodeUrl: data.code_url, providerTradeNo: null, raw: data };
 }
