@@ -69,6 +69,10 @@ class Api {
       throw Exception('提交失败：' + e.toString());
     }
   }
+  static Future<dynamic> patch(String path, Map<String, dynamic> body) async {
+    final r = await http.patch(_uri(path), headers: {'Content-Type':'application/json','Accept':'application/json',...authHeaders}, body: jsonEncode(body)).timeout(const Duration(seconds:15));
+    return _decode(r);
+  }
   static Future<bool> health() async {
     final d = await get('/api/health');
     return d is Map && d['ok'] == true && d['database'] == 'connected';
@@ -386,79 +390,110 @@ class _CoursesPageState extends State<CoursesPage> {
     ])));
 }
 class CourseBookingPage extends StatefulWidget {
-  final Map<String, dynamic> course;
-  const CourseBookingPage({super.key, required this.course});
-  @override
-  State<CourseBookingPage> createState() => _CourseBookingPageState();
+  final Map<String,dynamic> course;
+  const CourseBookingPage({super.key,required this.course});
+  @override State<CourseBookingPage> createState()=>_CourseBookingPageState();
 }
-class _CourseBookingPageState extends State<CourseBookingPage> {
-  final name = TextEditingController(), phone = TextEditingController(), note = TextEditingController();
-  bool sending = false;
-  @override
-  void dispose() { name.dispose(); phone.dispose(); note.dispose(); super.dispose(); }
-  Future<void> submit() async {
-    if (name.text.trim().isEmpty || phone.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请填写姓名和联系电话'))); return;
-    }
-    setState(() => sending = true);
-    try {
-      await Api.post('/api/courses/' + textOf(widget.course['id']) + '/bookings',
-        {'contactName': name.text.trim(), 'phone': phone.text.trim(), 'note': note.text.trim()});
-      if (!mounted) return;
-      await showDialog(context: context, builder: (_) => const AlertDialog(title: Text('预约已提交'), content: Text('后台已收到您的课程预约，工作人员将与您联系。')));
-      if (mounted) Navigator.pop(context);
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-    } finally { if (mounted) setState(() => sending = false); }
+class _CourseBookingPageState extends State<CourseBookingPage>{
+  final name=TextEditingController(),phone=TextEditingController(),note=TextEditingController();
+  bool sending=false;
+  @override void initState(){super.initState();phone.text=Api.customerPhone??'';prefill();}
+  Future<void> prefill()async{if(Api.customerToken==null)return;try{final r=await Api.get('/api/me');final d=r['data'];if(d is Map&&mounted){name.text=textOf(d['display_name']);if(phone.text.isEmpty)phone.text=textOf(d['phone']);}}catch(_){}}
+  @override void dispose(){name.dispose();phone.dispose();note.dispose();super.dispose();}
+  Future<void> submit()async{
+    if(Api.customerToken==null){await Navigator.push(context,MaterialPageRoute(builder:(_)=>const PhoneLoginPage()));if(!mounted||Api.customerToken==null)return;phone.text=Api.customerPhone??'';return;}
+    if(name.text.trim().isEmpty||!RegExp(r'^1[3-9]\d{9}$').hasMatch(phone.text.trim())){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('请填写学员姓名和正确的中国大陆手机号')));return;}
+    setState(()=>sending=true);
+    try{await Api.post('/api/courses/'+textOf(widget.course['id'])+'/bookings',{'contactName':name.text.trim(),'phone':phone.text.trim(),'note':note.text.trim()});if(!mounted)return;await showDialog(context:context,builder:(_)=>const AlertDialog(title:Text('预约已提交'),content:Text('预约已关联会员账户，可在「我的课程预约」中查看进度。')));if(mounted)Navigator.pop(context);}
+    catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+    finally{if(mounted)setState(()=>sending=false);}
   }
-  @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('课程预约')),
-    body: ListView(padding: const EdgeInsets.all(20), children: [
-      Text(textOf(widget.course['title'], '艺术课程'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: navy)),
-      const SizedBox(height: 8), Text(textOf(widget.course['description'], '欢迎预约课程体验。'), style: const TextStyle(color: Colors.black54, height: 1.6)),
-      const SizedBox(height: 22), TextField(controller: name, decoration: const InputDecoration(labelText: '学员姓名')),
-      const SizedBox(height: 12), TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: '联系电话')),
-      const SizedBox(height: 12), TextField(controller: note, maxLines: 3, decoration: const InputDecoration(labelText: '备注（选填）')),
-      const SizedBox(height: 22), FilledButton(onPressed: sending ? null : submit,
-        child: Padding(padding: const EdgeInsets.all(14), child: Text(sending ? '提交中…' : '提交预约'))),
-    ]));
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('课程预约')),body:ListView(padding:const EdgeInsets.all(20),children:[
+    Text(textOf(widget.course['title'],'艺术课程'),style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold,color:navy)),
+    const SizedBox(height:8),Text(textOf(widget.course['description'],'欢迎预约课程体验。'),style:const TextStyle(color:Colors.black54,height:1.6)),
+    const SizedBox(height:22),TextField(controller:name,decoration:const InputDecoration(labelText:'学员姓名')),
+    const SizedBox(height:12),TextField(controller:phone,keyboardType:TextInputType.phone,maxLength:11,decoration:const InputDecoration(labelText:'联系电话')),
+    const SizedBox(height:12),TextField(controller:note,maxLines:3,decoration:const InputDecoration(labelText:'备注（选填）')),
+    const SizedBox(height:22),FilledButton(onPressed:sending?null:submit,child:Padding(padding:const EdgeInsets.all(14),child:Text(sending?'提交中…':'提交预约'))),
+    if(Api.customerToken==null)const Padding(padding:EdgeInsets.only(top:10),child:Text('提交预约前需要先使用手机号登录。',style:TextStyle(color:Colors.black54,fontSize:12))),
+  ]));
 }
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
-  @override
-  State<ProfilePage> createState() => _ProfilePageState();
+  @override State<ProfilePage> createState()=>_ProfilePageState();
 }
-class _ProfilePageState extends State<ProfilePage> {
-  Future<void> signOut() async { await Api.clearCustomerSession(); if(mounted) setState((){}); }
-  Future<void> login() async { await Navigator.push(context, MaterialPageRoute(builder: (_) => const PhoneLoginPage())); if(mounted) setState((){}); }
-  @override
-  Widget build(BuildContext context) => SafeArea(child: ListView(padding: EdgeInsets.zero, children: [
-    const BrandHeader(title: '我的', subtitle: '管理您的演出订单、电子票与课程预约'),
-    Container(margin: const EdgeInsets.symmetric(horizontal: 20), padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(gradient: const LinearGradient(colors: [navy, Color(0xFF304B68)]), borderRadius: BorderRadius.circular(20)),
-      child: Row(children: [
-        const CircleAvatar(radius: 27, backgroundColor: Color(0xFF40546C), child: Icon(Icons.person, color: gold, size: 30)),
-        const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(Api.customerPhone ?? '欢迎来到莱茵艺术厅', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          Text(Api.customerToken == null ? '登录后管理订单与电子票' : '莱茵艺术厅会员', style: const TextStyle(color: Colors.white70, fontSize: 11)),
-        ])),
-        if(Api.customerToken == null) TextButton(onPressed: login, child: const Text('登录', style: TextStyle(color: gold)))
-        else IconButton(onPressed: signOut, icon: const Icon(Icons.logout, color: Colors.white)),
-      ])),
-    const SizedBox(height: 18),
-    _menu(context, Icons.confirmation_number_outlined, '我的演出订单', Api.customerToken == null ? '登录后查看订单' : '查看购票记录', () async {
-      if(Api.customerToken == null) { await login(); }
-      if(context.mounted && Api.customerToken != null) Navigator.push(context, MaterialPageRoute(builder: (_) => const MyOrdersPage()));
-    }),
-    _menu(context, Icons.qr_code_2, '我的电子票', '查看已出票的二维码', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyTicketsPage()))),
-    _menu(context, Icons.school_outlined, '我的课程预约', '查看预约说明与后续安排', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyCourseBookingsPage()))),
-    _menu(context, Icons.settings_ethernet, '服务器连接设置', '配置后台 API 并测试连接', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage()))),
-    _menu(context, Icons.support_agent, '联系客服', '咨询演出与课程', () => _notice(context)),
+class _ProfilePageState extends State<ProfilePage>{
+  Future<Map<String,dynamic>>? profile;
+  @override void initState(){super.initState();reload();}
+  void reload(){profile=Api.customerToken==null?null:loadProfile();}
+  Future<Map<String,dynamic>> loadProfile()async{final r=await Api.get('/api/me');return Map<String,dynamic>.from(r['data'] as Map);}
+  Future<void> login()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>const PhoneLoginPage()));if(mounted)setState(reload);}
+  Future<void> signOut()async{await Api.clearCustomerSession();if(mounted)setState(reload);}
+  Future<void> edit()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>const ProfileEditPage()));if(mounted)setState(reload);}
+  Future<void> openLoginPage(Widget page)async{if(Api.customerToken==null)await login();if(mounted&&Api.customerToken!=null)Navigator.push(context,MaterialPageRoute(builder:(_)=>page));}
+  @override Widget build(BuildContext context)=>SafeArea(child:ListView(padding:EdgeInsets.zero,children:[
+    const BrandHeader(title:'我的',subtitle:'管理您的演出订单、电子票与课程预约'),
+    Container(margin:const EdgeInsets.symmetric(horizontal:20),padding:const EdgeInsets.all(18),decoration:BoxDecoration(gradient:const LinearGradient(colors:[navy,Color(0xFF304B68)]),borderRadius:BorderRadius.circular(20)),child:Row(children:[
+      const CircleAvatar(radius:27,backgroundColor:Color(0xFF40546C),child:Icon(Icons.person,color:gold,size:30)),const SizedBox(width:13),
+      Expanded(child:Api.customerToken==null?const Text('欢迎来到莱茵艺术厅',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)):FutureBuilder<Map<String,dynamic>>(future:profile,builder:(c,s)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(textOf(s.data?['display_name'],Api.customerPhone??'莱茵会员'),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),Text(Api.customerPhone??'',style:const TextStyle(color:Colors.white70,fontSize:11))]))),
+      if(Api.customerToken==null)TextButton(onPressed:login,child:const Text('登录',style:TextStyle(color:gold)))else IconButton(onPressed:signOut,icon:const Icon(Icons.logout,color:Colors.white)),
+    ])),
+    const SizedBox(height:18),
+    if(Api.customerToken!=null)menu(context,Icons.badge_outlined,'个人资料','编辑会员姓名',edit),
+    menu(context,Icons.confirmation_number_outlined,'我的演出订单','查看购票记录',()=>openLoginPage(const MyOrdersPage())),
+    menu(context,Icons.qr_code_2,'我的电子票','查看已出票的二维码',()=>openLoginPage(const MyTicketsPage())),
+    menu(context,Icons.school_outlined,'我的课程预约','查看预约记录和处理状态',()=>openLoginPage(const MyCourseBookingsPage())),
+    menu(context,Icons.settings_ethernet,'服务器连接设置','配置后台 API 并测试连接',()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const SettingsPage()))),
+    menu(context,Icons.support_agent,'联系客服','咨询演出与课程',()=>showDialog(context:context,builder:(_)=>const AlertDialog(title:Text('联系客服'),content:Text('请通过莱茵艺术厅官方公众号或工作人员公布的联系方式咨询。')))),
   ]));
-  static void _notice(BuildContext context) => showDialog(context: context, builder: (_) => const AlertDialog(title: Text('提示'), content: Text('该功能将在后续版本接入。')));
-  Widget _menu(BuildContext context, IconData icon, String title, String subtitle, VoidCallback onTap) => Card(margin: const EdgeInsets.fromLTRB(20, 6, 20, 6), elevation: 0, color: Colors.white,
-    child: ListTile(onTap: onTap, leading: Icon(icon, color: gold), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, color: navy)),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)), trailing: const Icon(Icons.chevron_right)));
+  Widget menu(BuildContext c,IconData i,String t,String sub,VoidCallback tap)=>Card(margin:const EdgeInsets.fromLTRB(20,6,20,6),elevation:0,color:Colors.white,child:ListTile(onTap:tap,leading:Icon(i,color:gold),title:Text(t,style:const TextStyle(fontWeight:FontWeight.w600,color:navy)),subtitle:Text(sub,style:const TextStyle(fontSize:11)),trailing:const Icon(Icons.chevron_right)));
+}
+class ProfileEditPage extends StatefulWidget{
+  const ProfileEditPage({super.key});
+  @override State<ProfileEditPage> createState()=>_ProfileEditPageState();
+}
+class _ProfileEditPageState extends State<ProfileEditPage>{
+  final name=TextEditingController();bool loading=true,saving=false;String? error;
+  @override void initState(){super.initState();load();}
+  Future<void> load()async{try{final r=await Api.get('/api/me');name.text=textOf(r['data']?['display_name']);}catch(e){error=e.toString();}finally{if(mounted)setState(()=>loading=false);}}
+  @override void dispose(){name.dispose();super.dispose();}
+  Future<void> save()async{if(name.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('请填写会员姓名')));return;}setState(()=>saving=true);try{await Api.patch('/api/me',{'displayName':name.text.trim()});if(mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('个人资料已保存')));Navigator.pop(context);}}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>saving=false);}}
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('个人资料')),body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(20),children:[
+    if(error!=null)Text(error!,style:const TextStyle(color:Colors.red)),
+    TextField(controller:name,maxLength:100,decoration:const InputDecoration(labelText:'会员姓名',border:OutlineInputBorder())),
+    const SizedBox(height:14),TextFormField(initialValue:Api.customerPhone??'',readOnly:true,decoration:const InputDecoration(labelText:'登录手机号',border:OutlineInputBorder(),helperText:'手机号由验证码登录绑定，暂不支持在此修改。')),
+    const SizedBox(height:22),FilledButton(onPressed:saving?null:save,child:Text(saving?'保存中…':'保存资料')),
+  ]));
+}
+class MyCourseBookingsPage extends StatefulWidget{
+  const MyCourseBookingsPage({super.key});
+  @override State<MyCourseBookingsPage> createState()=>_MyCourseBookingsPageState();
+}
+class _MyCourseBookingsPageState extends State<MyCourseBookingsPage>{
+  late Future<List<Map<String,dynamic>>> future;
+  @override void initState(){super.initState();future=load();}
+  Future<List<Map<String,dynamic>>> load()async=>Api.rows(await Api.get('/api/course-bookings'));
+  Future<void> refresh()async{setState(()=>future=load());await future;}
+  Future<void> cancel(Map<String,dynamic> b)async{
+    final yes=await showDialog<bool>(context:context,builder:(_)=>AlertDialog(title:const Text('取消课程预约'),content:const Text('确定取消这条尚未处理的预约吗？'),actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('返回')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('确认取消'))]));
+    if(yes!=true)return;
+    try{await Api.post('/api/course-bookings/'+textOf(b['id'])+'/cancel',{});if(mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('预约已取消')));await refresh();}}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+  }
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('我的课程预约')),body:RefreshIndicator(onRefresh:refresh,child:FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(context,snap){
+    if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+    if(snap.hasError)return Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[Text(snap.error.toString(),textAlign:TextAlign.center),TextButton(onPressed:refresh,child:const Text('重新加载'))])));
+    final rows=snap.data??[];
+    if(rows.isEmpty)return ListView(children:const [SizedBox(height:130),Center(child:Icon(Icons.school_outlined,size:48,color:Colors.black26)),SizedBox(height:10),Center(child:Text('暂无课程预约记录')),Center(child:Text('预约课程后，记录会显示在这里',style:TextStyle(color:Colors.black45,fontSize:12)))]);
+    return ListView(padding:const EdgeInsets.all(16),children:rows.map((b){
+      final status=textOf(b['status'],'pending'),label=status=='pending'?'待联系':status=='contacted'?'已联系':status=='cancelled'?'已取消':status;
+      return Card(color:Colors.white,elevation:0,margin:const EdgeInsets.only(bottom:10),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Expanded(child:Text(textOf(b['course_title'],'艺术课程'),style:const TextStyle(fontWeight:FontWeight.bold,color:navy,fontSize:16))),Text(label,style:const TextStyle(fontSize:11,color:navy))]),
+        const SizedBox(height:8),Text('学员：'+textOf(b['contact_name'])),Text('联系电话：'+textOf(b['phone'])),Text('提交时间：'+dateOf(b['created_at']),style:const TextStyle(color:Colors.black54,fontSize:12)),
+        if(textOf(b['note']).isNotEmpty)Text('备注：'+textOf(b['note'])),
+        if(status=='pending')Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>cancel(b),child:const Text('取消预约'))),
+      ])));
+    }).toList());
+  })));
 }
 class PhoneLoginPage extends StatefulWidget {
   const PhoneLoginPage({super.key});
