@@ -1,0 +1,126 @@
+const express = require('express');
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+const db = require('./db');
+
+const router = express.Router();
+const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
+const phoneOk = v => typeof v === 'string' && /^1[3-9]\\d{9}$/.test(v);
+const userAuth = (req,res,next) => {
+  const h = req.get('authorization') || '';
+  try {
+    const p = jwt.verify(h.startsWith('Bearer ') ? h.slice(7) : '', process.env.JWT_SECRET);
+    if (p.role !== 'customer' || !p.userId) return res.status(401).json({error:'请先登录'});
+    req.user = p; next();
+  } catch { return res.status(401).json({error:'请先登录'}); }
+};
+
+// SMS delivery is deliberately disabled until a real provider is configured.
+router.post('/auth/sms/send', asyncRoute(async (req,res) => {
+  const { phone } = req.body || {};
+  if (!phoneOk(phone)) return res.status(400).json({error:'请输入正确的中国大陆手机号'});
+  if (!process.env.SMS_PROVIDER_URL || !process.env.SMS_PROVIDER_TOKEN) {
+    return res.status(503).json({error:'短信服务尚未配置，请先接入正式短信服务商'});
+  }
+  return res.status(501).json({error:'短信服务商适配器尚待配置，当前不会发送模拟验证码'});
+}));
+
+router.post('/auth/sms/verify', asyncRoute(async (req,res) => {
+  const { phone } = req.body || {};
+  if (!phoneOk(phone) || typeof req.body.code !== 'string' || !/^\\d{6}$/.test(req.body.code))
+    return res.status(400).json({error:'手机号或验证码格式不正确'});
+  const result = await db.query(
+    `SELECT id,code_hash,attempts FROM sms_login_codes
+     WHERE phone=$1 AND consumed_at IS NULL AND expires_at>NOW()
+     ORDER BY created_at DESC LIMIT 1`, [phone]);
+  if (!result.rowCount) return res.status(401).json({error:'验证码不存在或已过期'});
+  const row = result.rows[0];
+  if (row.attempts >= 5) return res.status(429).json({error:'验证码尝试次数过多'});
+  const hash = crypto.createHash('sha256').update(req.body.code).digest('hex');
+  if (!crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(row.code_hash))) {
+    await db.query('UPDATE sms_login_codes SET attempts=attempts+1 WHERE id=$1',[row.id]);
+    return res.status(401).json({error:'验证码错误'});
+  }
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('UPDATE sms_login_codes SET consumed_at=NOW() WHERE id=$1',[row.id]);
+    const u = await client.query(
+      `INSERT INTO app_users(phone) VALUES($1) ON CONFLICT(phone) DO UPDATE SET active=TRUE
+       RETURNING id,phone,display_name`,[phone]);
+    await client.query('COMMIT');
+    const token = jwt.sign({role:'customer',userId:u.rows[0].id},process.env.JWT_SECRET,{expiresIn:'30d',issuer:'rhine-api'});
+    res.json({token,tokenType:'Bearer',user:u.rows[0]});
+  } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+}));
+
+router.get('/ticketing/events/:id/ticket-types', asyncRoute(async(req,res)=>{
+  const r=await db.query(
+    `SELECT t.id,t.name,t.price,t.capacity-t.sold_count-t.held_count AS available
+     FROM event_ticket_types t JOIN events e ON e.id=t.event_id
+     WHERE t.event_id=$1 AND e.status='on_sale' AND t.sale_enabled=TRUE ORDER BY t.price,t.id`,[req.params.id]);
+  res.json({data:r.rows});
+}));
+
+router.get('/ticketing/events/:id/seats', asyncRoute(async(req,res)=>{
+  const r=await db.query(
+    `SELECT id,section_name,row_label,seat_label,seat_code,price,
+      CASE WHEN status='held' AND hold_expires_at<NOW() THEN 'available' ELSE status END AS status
+     FROM event_seats WHERE event_id=$1 ORDER BY section_name,row_label,seat_label`,[req.params.id]);
+  res.json({data:r.rows});
+}));
+
+router.post('/ticketing/orders', userAuth, asyncRoute(async(req,res)=>{
+  const {eventId,ticketTypeId,quantity=1,seatIds=[]}=req.body||{};
+  if (!eventId || !Number.isInteger(quantity) || quantity<1 || quantity>8 || !Array.isArray(seatIds) || seatIds.length>8)
+    return res.status(400).json({error:'订单参数不正确'});
+  if ((ticketTypeId && seatIds.length) || (!ticketTypeId && seatIds.length!==quantity))
+    return res.status(400).json({error:'请选择票档或对应数量的座位'});
+  const client=await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    const ev=await client.query(`SELECT id FROM events WHERE id=$1 AND status='on_sale' AND starts_at>NOW() FOR SHARE`,[eventId]);
+    if(!ev.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'演出不存在或已停止售票'}); }
+    let items=[],total=0;
+    if(ticketTypeId){
+      const t=await client.query(`SELECT * FROM event_ticket_types WHERE id=$1 AND event_id=$2 AND sale_enabled=TRUE FOR UPDATE`,[ticketTypeId,eventId]);
+      if(!t.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'票档不存在'}); }
+      const x=t.rows[0], available=Number(x.capacity)-Number(x.sold_count)-Number(x.held_count);
+      if(available<quantity) { await client.query('ROLLBACK'); return res.status(409).json({error:'余票不足，请重新选择'}); }
+      await client.query('UPDATE event_ticket_types SET held_count=held_count+$1 WHERE id=$2',[quantity,ticketTypeId]);
+      total=Number(x.price)*quantity; items=[{ticketTypeId,name:x.name,price:x.price,quantity}];
+    } else {
+      const ids=[...new Set(seatIds.map(Number))];
+      if(ids.length!==quantity || ids.some(x=>!Number.isInteger(x))) { await client.query('ROLLBACK'); return res.status(400).json({error:'座位选择重复或无效'}); }
+      const s=await client.query(`SELECT * FROM event_seats WHERE event_id=$1 AND id=ANY($2::bigint[]) ORDER BY id FOR UPDATE`,[eventId,ids]);
+      if(s.rowCount!==quantity || s.rows.some(x=>!(x.status==='available'||(x.status==='held'&&x.hold_expires_at&&new Date(x.hold_expires_at)<new Date())))) {
+        await client.query('ROLLBACK'); return res.status(409).json({error:'所选座位已被占用，请重新选座'});
+      }
+      total=s.rows.reduce((n,x)=>n+Number(x.price),0);
+      items=s.rows.map(x=>({seatId:x.id,name:x.seat_code,price:x.price,quantity:1}));
+    }
+    const orderNo='RH'+Date.now().toString()+crypto.randomBytes(3).toString('hex').toUpperCase();
+    const order=await client.query(
+      `INSERT INTO ticket_orders(order_no,user_id,event_id,total_amount,expires_at)
+       VALUES($1,$2,$3,$4,NOW()+INTERVAL '15 minutes') RETURNING id,order_no,status,total_amount,expires_at`,
+      [orderNo,req.user.userId,eventId,total]);
+    for(const it of items){
+      const item=await client.query(
+        `INSERT INTO ticket_order_items(order_id,ticket_type_id,seat_id,item_name,unit_price,quantity)
+         VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+        [order.rows[0].id,it.ticketTypeId||null,it.seatId||null,it.name,it.price,it.quantity]);
+      if(it.seatId) await client.query(`UPDATE event_seats SET status='held',hold_order_id=$1,hold_expires_at=NOW()+INTERVAL '15 minutes' WHERE id=$2`,[order.rows[0].id,it.seatId]);
+    }
+    await client.query('COMMIT');
+    res.status(201).json({data:order.rows[0]});
+  } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+}));
+
+router.get('/ticketing/orders', userAuth, asyncRoute(async(req,res)=>{
+  const r=await db.query(
+    `SELECT o.id,o.order_no,o.status,o.total_amount,o.expires_at,o.created_at,e.title AS event_title,e.starts_at
+     FROM ticket_orders o JOIN events e ON e.id=o.event_id WHERE o.user_id=$1 ORDER BY o.created_at DESC LIMIT 100`,
+    [req.user.userId]);
+  res.json({data:r.rows});
+}));
+module.exports = router;
