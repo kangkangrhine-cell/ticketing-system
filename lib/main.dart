@@ -235,21 +235,48 @@ class EventCard extends StatelessWidget {
     ),
   );
 }
-class EventDetailPage extends StatelessWidget {
+class EventDetailPage extends StatefulWidget {
   final ShowEvent event;
   const EventDetailPage({super.key, required this.event});
-  @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('演出详情')),
-    body: ListView(padding: const EdgeInsets.all(20), children: [
-      Container(height: 175, decoration: BoxDecoration(borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(colors: [navy, Color(0xFF65768A)])), child: const Center(child: Icon(Icons.graphic_eq, color: gold, size: 76))),
-      const SizedBox(height: 18), Text(event.title, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: navy)),
-      const SizedBox(height: 12), Text(event.date), const SizedBox(height: 6), Text(event.venue),
-      const SizedBox(height: 6), Text('票价 ' + event.price),
-      const SizedBox(height: 18), const Text('演出介绍', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: navy)),
-      const SizedBox(height: 8), Text(event.description, style: const TextStyle(height: 1.7, color: Colors.black54)),
-      const SizedBox(height: 20), const Text('购票功能正在接入正式订单和支付服务。', style: TextStyle(color: Colors.black54)),
-    ]));
+  @override State<EventDetailPage> createState() => _EventDetailPageState();
+}
+class _EventDetailPageState extends State<EventDetailPage> {
+  late Future<List<Map<String,dynamic>>> tickets;
+  late Future<List<Map<String,dynamic>>> seats;
+  int? ticketTypeId; int quantity=1; final Set<int> selectedSeats={}; bool sending=false;
+  @override void initState(){super.initState(); tickets=loadTickets(); seats=loadSeats();}
+  Future<List<Map<String,dynamic>>> loadTickets() async => Api.rows(await Api.get('/api/ticketing/events/${widget.event.id}/ticket-types'));
+  Future<List<Map<String,dynamic>>> loadSeats() async => Api.rows(await Api.get('/api/ticketing/events/${widget.event.id}/seats'));
+  Future<void> order({bool bySeat=false}) async {
+    if(Api.customerToken==null){await Navigator.push(context,MaterialPageRoute(builder:(_)=>const PhoneLoginPage())); if(!mounted||Api.customerToken==null)return;}
+    setState(()=>sending=true);
+    try {
+      final body=<String,dynamic>{'eventId':int.tryParse(widget.event.id)??widget.event.id,'quantity':bySeat?selectedSeats.length:quantity};
+      if(bySeat){body['seatIds']=selectedSeats.toList();}else{body['ticketTypeId']=ticketTypeId;}
+      final result=await Api.post('/api/ticketing/orders',body); final data=result is Map?result['data']:null;
+      if(!mounted)return;
+      await showDialog(context:context,builder:(_)=>AlertDialog(title:const Text('订单已创建'),content:Text('订单号：${textOf(data is Map?data['order_no']:null)}\n金额：¥${textOf(data is Map?data['total_amount']:null)}\n当前为待支付订单，支付功能接入后可完成付款。'),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('确定'))]));
+      if(mounted)Navigator.push(context,MaterialPageRoute(builder:(_)=>const MyOrdersPage()));
+    } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));} finally{if(mounted)setState(()=>sending=false);}
+  }
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('演出详情')),body:ListView(padding:const EdgeInsets.all(20),children:[
+    Container(height:160,decoration:BoxDecoration(borderRadius:BorderRadius.circular(18),gradient:const LinearGradient(colors:[navy,Color(0xFF65768A)])),child:const Center(child:Icon(Icons.graphic_eq,color:gold,size:70))),
+    const SizedBox(height:16),Text(widget.event.title,style:const TextStyle(fontSize:23,fontWeight:FontWeight.bold,color:navy)),
+    const SizedBox(height:8),Text(widget.event.date),Text(widget.event.venue),Text('票价 ${widget.event.price}'),
+    const SizedBox(height:16),Text(widget.event.description),
+    const SizedBox(height:24),const Text('选择票档',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:navy)),
+    FutureBuilder<List<Map<String,dynamic>>>(future:tickets,builder:(context,snap){
+      if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+      if(snap.hasError)return Text('票档加载失败：${snap.error}');
+      final list=snap.data??[]; if(list.isEmpty)return const Text('暂未配置可售票档，请联系工作人员。');
+      return Column(children:list.map((t){final id=int.tryParse(textOf(t['id']))??0;final available=int.tryParse(textOf(t['available']))??0;final chosen=ticketTypeId==id;return Card(color:chosen?const Color(0xFFF2EBDD):Colors.white,elevation:0,child:ListTile(onTap:available>0?()=>setState(()=>ticketTypeId=id):null,leading:Icon(chosen?Icons.radio_button_checked:Icons.radio_button_unchecked,color:gold),title:Text(textOf(t['name'],'普通票')),subtitle:Text('剩余 $available 张'),trailing:Text('¥${textOf(t['price'])}')));}).toList());
+    }),
+    Row(children:[const Expanded(child:Text('购买数量')),IconButton(onPressed:quantity>1?()=>setState(()=>quantity--):null,icon:const Icon(Icons.remove_circle_outline)),Text('$quantity'),IconButton(onPressed:quantity<8?()=>setState(()=>quantity++):null,icon:const Icon(Icons.add_circle_outline))]),
+    FilledButton(onPressed:sending||ticketTypeId==null?null:()=>order(),style:FilledButton.styleFrom(backgroundColor:navy,foregroundColor:gold),child:Text(sending?'提交中…':'创建待支付订单')),
+    const SizedBox(height:24),const Text('座位选择',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:navy)),
+    const Text('真实座位图待剧院提供后导入。'),
+    FutureBuilder<List<Map<String,dynamic>>>(future:seats,builder:(context,snap){if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(snap.hasError)return Text('座位读取失败：${snap.error}');final list=snap.data??[];if(list.isEmpty)return const Text('当前演出尚未配置座位，可先使用票档购买。');return Column(children:[Container(width:double.infinity,padding:const EdgeInsets.all(9),color:navy,child:const Text('舞 台',textAlign:TextAlign.center,style:TextStyle(color:gold))),Wrap(spacing:7,runSpacing:7,children:list.map((seat){final id=int.tryParse(textOf(seat['id']))??0;final status=textOf(seat['status']);final available=status=='available';final chosen=selectedSeats.contains(id);return InkWell(onTap:available?()=>setState(()=>chosen?selectedSeats.remove(id):selectedSeats.add(id)):null,child:Container(padding:const EdgeInsets.all(9),decoration:BoxDecoration(color:chosen?gold:available?const Color(0xFFE8EFE9):Colors.grey.shade300,borderRadius:BorderRadius.circular(7)),child:Text(textOf(seat['seat_code']),style:const TextStyle(fontSize:10))));}).toList()),Text('已选 ${selectedSeats.length} 个座位'),OutlinedButton(onPressed:sending||selectedSeats.isEmpty?null:()=>order(bySeat:true),child:const Text('按座位创建待支付订单'))]);})
+  ]));
 }
 class CoursesPage extends StatefulWidget {
   const CoursesPage({super.key});
