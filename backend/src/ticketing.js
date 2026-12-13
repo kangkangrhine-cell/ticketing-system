@@ -169,4 +169,45 @@ router.put('/admin/ticketing/ticket-types/:id',adminAuth,asyncRoute(async(req,re
  if(!r.rowCount)return res.status(409).json({error:'票档不存在或库存低于已售及锁定数量'}); res.json({data:r.rows[0]});
 }));
 
+
+/* Customer profile and course booking history. */
+router.get('/me', userAuth, asyncRoute(async(req,res)=>{
+  const r=await db.query('SELECT id,phone,display_name,created_at FROM app_users WHERE id=$1 AND active=TRUE',[req.user.userId]);
+  if(!r.rowCount)return res.status(404).json({error:'会员账户不存在'});
+  res.json({data:r.rows[0]});
+}));
+router.patch('/me', userAuth, asyncRoute(async(req,res)=>{
+  const name=req.body?.displayName;
+  if(typeof name!=='string'||name.trim().length<1||name.trim().length>100)return res.status(400).json({error:'姓名需为1至100个字符'});
+  const r=await db.query('UPDATE app_users SET display_name=$1 WHERE id=$2 AND active=TRUE RETURNING id,phone,display_name,created_at',[name.trim(),req.user.userId]);
+  if(!r.rowCount)return res.status(404).json({error:'会员账户不存在'});
+  res.json({data:r.rows[0]});
+}));
+router.post('/courses/:id/bookings', userAuth, asyncRoute(async(req,res)=>{
+  const {contactName,phone,note=''}=req.body||{};
+  if(typeof contactName!=='string'||!contactName.trim()||contactName.trim().length>100||
+     typeof phone!=='string'||!/^1[3-9]\\d{9}$/.test(phone)||
+     typeof note!=='string'||note.length>1000)return res.status(400).json({error:'请填写有效的学员姓名、手机号和备注'});
+  const course=await db.query("SELECT id FROM courses WHERE id=$1 AND status='enrolling'",[req.params.id]);
+  if(!course.rowCount)return res.status(404).json({error:'课程不存在或暂未开放预约'});
+  const r=await db.query(
+    "INSERT INTO course_bookings(course_id,user_id,contact_name,phone,note) VALUES($1,$2,$3,$4,$5) RETURNING id,status,created_at",
+    [req.params.id,req.user.userId,contactName.trim(),phone.trim(),note.trim()]);
+  res.status(201).json({data:r.rows[0]});
+}));
+router.get('/course-bookings', userAuth, asyncRoute(async(req,res)=>{
+  const r=await db.query(
+    `SELECT b.id,b.contact_name,b.phone,b.note,b.status,b.created_at,c.id AS course_id,c.title AS course_title
+     FROM course_bookings b JOIN courses c ON c.id=b.course_id
+     WHERE b.user_id=$1 ORDER BY b.created_at DESC LIMIT 100`,[req.user.userId]);
+  res.json({data:r.rows});
+}));
+router.post('/course-bookings/:id/cancel', userAuth, asyncRoute(async(req,res)=>{
+  const r=await db.query(
+    "UPDATE course_bookings SET status='cancelled' WHERE id=$1 AND user_id=$2 AND status='pending' RETURNING id,status",
+    [req.params.id,req.user.userId]);
+  if(!r.rowCount)return res.status(409).json({error:'预约不存在、已处理或无法取消，请联系客服'});
+  res.json({data:r.rows[0]});
+}));
+
 module.exports = router;
