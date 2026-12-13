@@ -126,26 +126,37 @@ class _MainShellState extends State<MainShell> {
 
 class ShowsPage extends StatefulWidget {
   const ShowsPage({super.key});
-  @override
-  State<ShowsPage> createState() => _ShowsPageState();
+  @override State<ShowsPage> createState()=>_ShowsPageState();
 }
-class _ShowsPageState extends State<ShowsPage> {
+class _ShowsPageState extends State<ShowsPage>{
   late Future<List<Map<String,dynamic>>> future;
-  @override
-  void initState(){super.initState();future=load();}
-  Future<List<Map<String,dynamic>>> load() async => Api.rows(await Api.get('/api/events'));
-  Future<void> refresh() async {setState(()=>future=load());await future;}
-  @override
-  Widget build(BuildContext context)=>SafeArea(child:RefreshIndicator(onRefresh:refresh,child:ListView(padding:EdgeInsets.zero,children:[
-    const BrandHeader(title:'演出购票',subtitle:'发现精彩现场，选择心仪演出'),
-    FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(context,snap){
-      if(snap.connectionState==ConnectionState.waiting)return const Padding(padding:EdgeInsets.all(36),child:Center(child:CircularProgressIndicator()));
-      if(snap.hasError)return ErrorPanel(message:snap.error.toString(),retry:refresh);
-      final list=snap.data??[];
-      if(list.isEmpty)return const Padding(padding:EdgeInsets.all(28),child:Center(child:Text('暂无正在售票的演出')));
-      return Column(children:list.map((e)=>EventCard(event:ShowEvent(e))).toList());
-    })
-  ])));
+  final search=TextEditingController();
+  String category='全部';
+  @override void initState(){super.initState();future=load();}
+  @override void dispose(){search.dispose();super.dispose();}
+  Future<List<Map<String,dynamic>>> load()async=>Api.rows(await Api.get('/api/events'));
+  Future<void> refresh()async{setState(()=>future=load());await future;}
+  @override Widget build(BuildContext context)=>SafeArea(child:RefreshIndicator(onRefresh:refresh,child:FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(context,snap){
+    if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+    if(snap.hasError)return ErrorPanel(message:snap.error.toString(),retry:refresh);
+    final all=snap.data??[];
+    final categories=['全部',...all.map((e)=>textOf(e['category'],'音乐会')).where((e)=>e.isNotEmpty).toSet().toList()..sort()];
+    final q=search.text.trim().toLowerCase();
+    final filtered=all.where((e){
+      final title=textOf(e['title']).toLowerCase(),cat=textOf(e['category'],'音乐会');
+      final matchesCategory=category=='全部'||category==cat;
+      return matchesCategory&&(q.isEmpty||title.contains(q)||cat.toLowerCase().contains(q)||textOf(e['venue']).toLowerCase().contains(q));
+    }).toList();
+    return ListView(padding:EdgeInsets.zero,children:[
+      const BrandHeader(title:'演出购票',subtitle:'发现精彩现场，选择心仪演出'),
+      Padding(padding:const EdgeInsets.fromLTRB(20,0,20,14),child:TextField(controller:search,onChanged:(_)=>setState((){}),decoration:InputDecoration(hintText:'搜索演出名称、类型或场馆',prefixIcon:const Icon(Icons.search,color:gold),suffixIcon:search.text.isEmpty?null:IconButton(onPressed:()=>setState(()=>search.clear()),icon:const Icon(Icons.close)),filled:true,fillColor:Colors.white,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none)))),
+      SizedBox(height:44,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:20),children:categories.map((c)=>Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(label:Text(c),selected:category==c,onSelected:(_)=>setState(()=>category=c),selectedColor:navy,backgroundColor:Colors.white,labelStyle:TextStyle(color:category==c?gold:navy,fontWeight:FontWeight.w600),side:BorderSide(color:category==c?navy:Colors.black12)))).toList())),
+      const Padding(padding:EdgeInsets.fromLTRB(20,20,20,8),child:Text('全部演出',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:navy))),
+      if(filtered.isEmpty)const Padding(padding:EdgeInsets.all(36),child:Column(children:[Icon(Icons.event_busy_outlined,size:48,color:Colors.black26),SizedBox(height:12),Text('没有找到符合条件的演出',style:TextStyle(color:Colors.black54)),Text('试试更换关键词或分类',style:TextStyle(color:Colors.black38,fontSize:12))]))
+      else ...filtered.map((e)=>EventCard(event:ShowEvent(e))),
+      const SizedBox(height:24),
+    ]);
+  })));
 }
 class BrandHeader extends StatelessWidget {
   final String title, subtitle;
@@ -187,6 +198,7 @@ class ShowEvent {
   String get category => textOf(data['category'], '音乐会');
   String get description => textOf(data['description'], '演出详情敬请期待。');
   String get venue => textOf(data['venue'], '莱茵艺术厅');
+  String get posterUrl => textOf(data['poster_url'] ?? data['posterUrl']);
   String get date => dateOf(data['starts_at'] ?? data['startsAt']);
   String get price => '¥' + textOf(data['base_price'], '待定') + ' 起';
 }
@@ -237,28 +249,24 @@ class ErrorPanel extends StatelessWidget {
 }
 class EventCard extends StatelessWidget {
   final ShowEvent event;
-  const EventCard({super.key, required this.event});
-  @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.fromLTRB(20, 7, 20, 7), elevation: 0, color: Colors.white,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-    child: InkWell(borderRadius: BorderRadius.circular(18),
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EventDetailPage(event: event))),
-      child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
-        Container(width: 88, height: 105, decoration: BoxDecoration(borderRadius: BorderRadius.circular(13),
-          gradient: const LinearGradient(colors: [navy, Color(0xFF65768A)])),
-          child: const Center(child: Icon(Icons.music_note, color: gold, size: 38))),
-        const SizedBox(width: 14),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(event.category, style: const TextStyle(color: Color(0xFF9B7B48), fontSize: 11)),
-          const SizedBox(height: 5), Text(event.title, maxLines: 2, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: navy)),
-          const SizedBox(height: 8), Text(event.date, style: const TextStyle(color: Colors.black54, fontSize: 11)),
-          const SizedBox(height: 8),
-          Row(children: [Text(event.price, style: const TextStyle(color: Color(0xFFB45C48), fontWeight: FontWeight.bold)),
-            const Spacer(), const Text('查看详情', style: TextStyle(color: navy, fontSize: 11)), const Icon(Icons.chevron_right, size: 16, color: navy)])
+  const EventCard({super.key,required this.event});
+  @override Widget build(BuildContext context)=>Card(
+    margin:const EdgeInsets.fromLTRB(20,7,20,7),elevation:0,color:Colors.white,
+    shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),
+    child:InkWell(borderRadius:BorderRadius.circular(18),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>EventDetailPage(event:event))),
+      child:Padding(padding:const EdgeInsets.all(11),child:Row(children:[
+        ClipRRect(borderRadius:BorderRadius.circular(13),child:SizedBox(width:104,height:116,child:event.posterUrl.isEmpty
+          ?Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,Color(0xFF405A76)])),child:const Center(child:Icon(Icons.music_note,color:gold,size:42)))
+          :Image.network(event.posterUrl,fit:BoxFit.cover,errorBuilder:(_,__,___)=>Container(color:navy,child:const Center(child:Icon(Icons.graphic_eq,color:gold,size:38)))))),
+        const SizedBox(width:14),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(event.category,style:const TextStyle(color:Color(0xFF9B7B48),fontSize:11)),
+          const SizedBox(height:5),Text(event.title,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15,color:navy)),
+          const SizedBox(height:7),Row(children:[const Icon(Icons.calendar_today_outlined,size:12,color:Colors.black45),const SizedBox(width:5),Expanded(child:Text(event.date,style:const TextStyle(color:Colors.black54,fontSize:11)))]),
+          const SizedBox(height:5),Row(children:[const Icon(Icons.location_on_outlined,size:12,color:Colors.black45),const SizedBox(width:5),Expanded(child:Text(event.venue,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.black54,fontSize:11)))]),
+          const SizedBox(height:8),Row(children:[Text(event.price,style:const TextStyle(color:Color(0xFFB45C48),fontWeight:FontWeight.bold)),const Spacer(),const Text('查看详情',style:TextStyle(color:navy,fontSize:11)),const Icon(Icons.chevron_right,size:16,color:navy)])
         ]))
-      ])),
-    ),
+      ]))),
   );
 }
 class EventDetailPage extends StatefulWidget {
@@ -286,7 +294,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
     } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));} finally{if(mounted)setState(()=>sending=false);}
   }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('演出详情')),body:ListView(padding:const EdgeInsets.all(20),children:[
-    Container(height:160,decoration:BoxDecoration(borderRadius:BorderRadius.circular(18),gradient:const LinearGradient(colors:[navy,Color(0xFF65768A)])),child:const Center(child:Icon(Icons.graphic_eq,color:gold,size:70))),
+    ClipRRect(borderRadius:BorderRadius.circular(18),child:SizedBox(height:190,width:double.infinity,child:widget.event.posterUrl.isEmpty?Container(decoration:const BoxDecoration(gradient:LinearGradient(colors:[navy,Color(0xFF65768A)])),child:const Center(child:Icon(Icons.graphic_eq,color:gold,size:70))):Image.network(widget.event.posterUrl,fit:BoxFit.cover,errorBuilder:(_,__,___)=>Container(color:navy,child:const Center(child:Icon(Icons.graphic_eq,color:gold,size:70))))))),
     const SizedBox(height:16),Text(widget.event.title,style:const TextStyle(fontSize:23,fontWeight:FontWeight.bold,color:navy)),
     const SizedBox(height:8),Text(widget.event.date),Text(widget.event.venue),Text('票价 ${widget.event.price}'),
     const SizedBox(height:16),Text(widget.event.description),
