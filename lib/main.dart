@@ -629,9 +629,9 @@ class _PaymentPageState extends State<PaymentPage>{
       const Text('选择支付方式',style:TextStyle(color:navy,fontWeight:FontWeight.bold,fontSize:17)),
       const SizedBox(height:10),
       SegmentedButton<String>(segments:const [
-        ButtonSegment(value:'wechat',label:Text('微信支付'),icon:Icon(Icons.wechat)),
+        ButtonSegment(value:'wechat',label:Text('微信支付'),icon:Icon(Icons.chat_bubble_outline)),
         ButtonSegment(value:'alipay',label:Text('支付宝'),icon:Icon(Icons.account_balance_wallet_outlined)),
-      ],selected:{provider},onSelectionChanged:orderStatus=='paid'?null:(v)=>setState(()=>{provider=v.first,qrCodeUrl=null,error=null})),
+      ],selected:{provider},onSelectionChanged:orderStatus=='paid'?null:(v)=>setState((){provider=v.first;qrCodeUrl=null;error=null;})),
       const SizedBox(height:18),
       if(orderStatus=='paid')const Card(child:Padding(padding:EdgeInsets.all(20),child:Column(children:[Icon(Icons.check_circle,color:Colors.green,size:48),SizedBox(height:8),Text('支付成功，电子票已出票')]))),
       if(orderStatus!='paid')FilledButton(onPressed:loading?null:startPayment,style:FilledButton.styleFrom(backgroundColor:navy,foregroundColor:gold,padding:const EdgeInsets.all(15)),child:loading?const CircularProgressIndicator():Text(qrCodeUrl==null?'生成${provider=='wechat'?'微信':'支付宝'}付款码':'重新生成付款码')),
