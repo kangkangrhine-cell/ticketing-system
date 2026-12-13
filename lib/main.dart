@@ -187,6 +187,7 @@ class BrandHeader extends StatelessWidget {
   );
 }
 String textOf(dynamic v, [String fallback = '']) => v == null ? fallback : v.toString();
+String orderStatusLabel(String status)=>({'pending_payment':'待支付','paid':'已支付','cancelled':'已取消','expired':'已过期','refunded':'已退款'}[status]??status);
 String dateOf(dynamic v) {
   if (v == null) return '时间待定';
   try {
@@ -205,6 +206,7 @@ class ShowEvent {
   String get posterUrl => textOf(data['poster_url'] ?? data['posterUrl']);
   String get date => dateOf(data['starts_at'] ?? data['startsAt']);
   String get price => '¥' + textOf(data['base_price'], '待定') + ' 起';
+  String get ticketMode => textOf(data['ticket_mode'] ?? data['ticketMode'], 'both');
 }
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -304,7 +306,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
         if(!bySeat)Text('购买数量：$itemCount'),
         Text('应付金额：¥${unitPrice.toStringAsFixed(2)}'),
         const SizedBox(height:8),
-        const Text('确认后将创建待支付订单。当前版本尚未接入真实支付，不会扣款。',style:TextStyle(fontSize:12,color:Colors.black54)),
+        const Text('确认后将锁定所选票档或座位，并进入微信支付/支付宝收银台。支付渠道需由场馆完成商户配置后才能正式收款。',style:TextStyle(fontSize:12,color:Colors.black54)),
       ]),
       actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('返回修改')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('确认创建订单'))],
     ));
@@ -347,18 +349,22 @@ class _EventDetailPageState extends State<EventDetailPage> {
     const SizedBox(height:16),Text(widget.event.title,style:const TextStyle(fontSize:23,fontWeight:FontWeight.bold,color:navy)),
     const SizedBox(height:8),Text(widget.event.date),Text(widget.event.venue),Text('票价 ${widget.event.price}'),
     const SizedBox(height:16),Text(widget.event.description),
-    const SizedBox(height:24),const Text('选择票档',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:navy)),
-    FutureBuilder<List<Map<String,dynamic>>>(future:tickets,builder:(context,snap){
-      if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
-      if(snap.hasError)return Text('票档加载失败：${snap.error}');
-      final list=snap.data??[]; if(list.isEmpty)return const Text('暂未配置可售票档，请联系工作人员。');
-      return Column(children:list.map((t){final id=int.tryParse(textOf(t['id']))??0;final available=int.tryParse(textOf(t['available']))??0;final chosen=ticketTypeId==id;return Card(color:chosen?const Color(0xFFF2EBDD):Colors.white,elevation:0,child:ListTile(onTap:available>0?()=>setState(()=>ticketTypeId=id):null,leading:Icon(chosen?Icons.radio_button_checked:Icons.radio_button_unchecked,color:gold),title:Text(textOf(t['name'],'普通票')),subtitle:Text('剩余 $available 张'),trailing:Text('¥${textOf(t['price'])}')));}).toList());
-    }),
-    Row(children:[const Expanded(child:Text('购买数量')),IconButton(onPressed:quantity>1?()=>setState(()=>quantity--):null,icon:const Icon(Icons.remove_circle_outline)),Text('$quantity'),IconButton(onPressed:quantity<8?()=>setState(()=>quantity++):null,icon:const Icon(Icons.add_circle_outline))]),
-    FilledButton(onPressed:sending||ticketTypeId==null?null:()=>order(),style:FilledButton.styleFrom(backgroundColor:navy,foregroundColor:gold),child:Text(sending?'提交中…':'创建待支付订单')),
-    const SizedBox(height:24),const Text('座位选择',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:navy)),
-    const Text('真实座位图待剧院提供后导入。'),
-    FutureBuilder<List<Map<String,dynamic>>>(future:seats,builder:(context,snap){if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(snap.hasError)return Text('座位读取失败：${snap.error}');final list=snap.data??[];if(list.isEmpty)return const Text('当前演出尚未配置座位，可先使用票档购买。');return Column(children:[Container(width:double.infinity,padding:const EdgeInsets.all(9),color:navy,child:const Text('舞 台',textAlign:TextAlign.center,style:TextStyle(color:gold))),Wrap(spacing:7,runSpacing:7,children:list.map((seat){final id=int.tryParse(textOf(seat['id']))??0;final status=textOf(seat['status']);final available=status=='available';final chosen=selectedSeats.contains(id);return InkWell(onTap:available?()=>setState(()=>chosen?selectedSeats.remove(id):selectedSeats.add(id)):null,child:Container(padding:const EdgeInsets.all(9),decoration:BoxDecoration(color:chosen?gold:available?const Color(0xFFE8EFE9):Colors.grey.shade300,borderRadius:BorderRadius.circular(7)),child:Text(textOf(seat['seat_code']),style:const TextStyle(fontSize:10))));}).toList()),Text('已选 ${selectedSeats.length} 个座位'),OutlinedButton(onPressed:sending||selectedSeats.isEmpty?null:()=>order(bySeat:true),child:const Text('按座位创建待支付订单'))]);})
+    if(widget.event.ticketMode=='tiered'||widget.event.ticketMode=='both')...[
+      const SizedBox(height:24),const Text('选择票档',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:navy)),
+      FutureBuilder<List<Map<String,dynamic>>>(future:tickets,builder:(context,snap){
+        if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+        if(snap.hasError)return Text('票档加载失败：${snap.error}');
+        final list=snap.data??[]; if(list.isEmpty)return const Text('暂未配置可售票档，请联系工作人员。');
+        return Column(children:list.map((t){final id=int.tryParse(textOf(t['id']))??0;final available=int.tryParse(textOf(t['available']))??0;final chosen=ticketTypeId==id;return Card(color:chosen?const Color(0xFFF2EBDD):Colors.white,elevation:0,child:ListTile(onTap:available>0?()=>setState(()=>ticketTypeId=id):null,leading:Icon(chosen?Icons.radio_button_checked:Icons.radio_button_unchecked,color:gold),title:Text(textOf(t['name'],'普通票')),subtitle:Text(available>0?'剩余 $available 张':'暂时售罄'),trailing:Text('¥${textOf(t['price'])}')));}).toList());
+      }),
+      Row(children:[const Expanded(child:Text('购买数量')),IconButton(onPressed:quantity>1?()=>setState(()=>quantity--):null,icon:const Icon(Icons.remove_circle_outline)),Text('$quantity'),IconButton(onPressed:()=>setState(()=>quantity++),icon:const Icon(Icons.add_circle_outline))]),
+      FilledButton(onPressed:sending||ticketTypeId==null?null:()=>order(),style:FilledButton.styleFrom(backgroundColor:navy,foregroundColor:gold),child:Text(sending?'提交中…':'创建票档订单')),
+    ],
+    if(widget.event.ticketMode=='assigned_seat'||widget.event.ticketMode=='both')...[
+      const SizedBox(height:24),const Text('选择座位',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:navy)),
+      const Text('绿色为可选座位，金色为已选座位，灰色为不可选座位。'),
+      FutureBuilder<List<Map<String,dynamic>>>(future:seats,builder:(context,snap){if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(snap.hasError)return Text('座位读取失败：${snap.error}');final list=snap.data??[];if(list.isEmpty)return const Text('当前演出尚未配置座位，请联系工作人员。');return Column(children:[Container(width:double.infinity,padding:const EdgeInsets.all(9),color:navy,child:const Text('舞 台',textAlign:TextAlign.center,style:TextStyle(color:gold))),Wrap(spacing:7,runSpacing:7,children:list.map((seat){final id=int.tryParse(textOf(seat['id']))??0;final status=textOf(seat['status']);final available=status=='available';final chosen=selectedSeats.contains(id);return InkWell(onTap:available?()=>setState(()=>chosen?selectedSeats.remove(id):selectedSeats.add(id)):null,child:Container(padding:const EdgeInsets.all(9),decoration:BoxDecoration(color:chosen?gold:available?const Color(0xFFE8EFE9):Colors.grey.shade300,borderRadius:BorderRadius.circular(7)),child:Text(textOf(seat['seat_code']),style:const TextStyle(fontSize:10))));}).toList()),Text('已选 ${selectedSeats.length} 个座位（最多8个）'),OutlinedButton(onPressed:sending||selectedSeats.isEmpty||selectedSeats.length>8?null:()=>order(bySeat:true),child:const Text('按所选座位创建订单'))]);})
+    ],
   ]));
 }
 class CoursesPage extends StatefulWidget {
@@ -580,8 +586,8 @@ class _MyOrdersPageState extends State<MyOrdersPage>{
       return Card(color:Colors.white,elevation:0,margin:const EdgeInsets.only(bottom:10),child:InkWell(borderRadius:BorderRadius.circular(12),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>OrderDetailPage(orderId:textOf(o['id'])))),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text(textOf(o['event_title'],'演出'),style:const TextStyle(fontWeight:FontWeight.bold,color:navy,fontSize:16)),
         const SizedBox(height:6),Text('订单号：'+textOf(o['order_no']),style:const TextStyle(fontSize:11,color:Colors.black54)),
-        Text('状态：'+textOf(o['status'])+'   金额：¥'+textOf(o['total_amount']),style:const TextStyle(fontSize:12)),
-        if(pending)Align(alignment:Alignment.centerRight,child:TextButton(onPressed:busy?null:()=>cancel(o),child:const Text('取消订单',style:TextStyle(color:Colors.red))))
+        Text('状态：'+orderStatusLabel(textOf(o['status']))+'   金额：¥'+textOf(o['total_amount']),style:const TextStyle(fontSize:12)),
+        if(pending)Row(mainAxisAlignment:MainAxisAlignment.end,children:[TextButton(onPressed:busy?null:()=>cancel(o),child:const Text('取消订单',style:TextStyle(color:Colors.red))),FilledButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>PaymentPage(orderId:textOf(o['id']),amount:textOf(o['total_amount'])))),child:const Text('继续支付'))])
       ]))));
     }).toList());
   })));
@@ -675,7 +681,7 @@ class _OrderDetailPageState extends State<OrderDetailPage>{
       return RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(18),children:[
         Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:navy,borderRadius:BorderRadius.circular(18)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           const Text('订单状态',style:TextStyle(color:Colors.white70,fontSize:12)),
-          const SizedBox(height:8),Text(status,style:const TextStyle(color:gold,fontSize:22,fontWeight:FontWeight.bold)),
+          const SizedBox(height:8),Text(orderStatusLabel(status),style:const TextStyle(color:gold,fontSize:22,fontWeight:FontWeight.bold)),
           const SizedBox(height:12),Text('¥${textOf(o['total_amount'])}',style:const TextStyle(color:Colors.white,fontSize:28,fontWeight:FontWeight.bold)),
         ])),
         const SizedBox(height:18),const Text('演出信息',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold,color:navy)),
