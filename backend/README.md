@@ -47,8 +47,12 @@ Node.js + Express + PostgreSQL。用于连接管理后台与 Flutter Android 客
 ### 订单与支付边界
 - `POST /api/ticketing/orders` 创建15分钟待支付订单并锁定票档库存/指定座位；`POST /api/ticketing/orders/:id/cancel` 取消待支付订单并释放锁定库存。
 - `GET /api/ticketing/orders`、`GET /api/ticketing/orders/:id` 查询本人订单；`GET /api/ticketing/tickets` 查询本人电子票。
-- `POST /api/webhooks/payment` 仅接受 HMAC-SHA256 验签通过的支付回调，按交易流水幂等处理；验签成功且订单未过期后才确认支付、扣减锁定库存并出票。
-- 目前没有接入微信支付/支付宝的下单 SDK、商户证书和支付参数生成，因此不会产生真实支付二维码或扣款。正式支付前必须完成对应支付服务商适配，并使用真实商户回调签名密钥配置 `PAYMENT_WEBHOOK_SECRET`。
+- `POST /api/ticketing/orders/:id/payments`：会员选择 `wechat` 或 `alipay`，服务端创建对应渠道二维码订单。
+- 微信支付：API v3 Native 下单，商户 API 私钥请求签名，回调使用微信支付平台公钥验签并用 APIv3 密钥 AES-256-GCM 解密。
+- 支付宝：`alipay.trade.precreate` RSA2 预创建二维码，支付宝异步通知使用支付宝公钥验签。
+- 回调验签、金额校验、订单行锁、交易流水幂等、库存结算和电子票生成由统一结算事务完成。
+- 数据库迁移 `005_payment_attempts.sql` 记录每笔订单的微信/支付宝支付尝试。
+- 当前代码已实现支付适配逻辑，但尚未填入商户真实密钥、未配置公网 HTTPS 回调域名，也未完成真实商户沙箱/小额验收，因此不可视为已开通真实收款。
 
 ### 演出字段约定
 `title, category, description, venue, startsAt, basePrice, ticketMode, status, posterUrl`
@@ -58,5 +62,6 @@ Node.js + Express + PostgreSQL。用于连接管理后台与 Flutter Android 客
 ## 安全与部署说明
 - JWT_SECRET、管理员密码哈希和数据库凭证只放在服务器环境变量，不提交真实密钥。
 - API 目前提供管理员/会员 JWT 鉴权、登录与短信入口限流、Helmet、安全参数化 SQL 和 CORS 白名单。
-- 当前已实现待支付订单、库存锁定/超时释放、验签回调后的出票、电子票查询和后台核销；但真实微信支付/支付宝商户下单适配、退款和微信授权登录仍未接入。
+- 当前已实现微信 Native 与支付宝预创建二维码的服务端适配及异步回调验签结算流程。正式启用前必须按 `.env.example` 配置商户参数、密钥/证书、微信支付平台公钥序列号和公网 HTTPS 通知地址，并分别完成微信支付与支付宝真实联调。
+- 当前客户端展示的是扫码支付二维码。Android APP 内直接唤起微信/支付宝 SDK、微信小程序/公众号 JSAPI 支付、H5 支付、主动查单补偿、退款与对账仍需后续开发/验收。
 - 生产环境必须使用 HTTPS、备份数据库、配置真实 CORS 域名、监控与日志，并建立管理员密码初始化/轮换流程。
