@@ -80,8 +80,10 @@ router.post('/ticketing/orders', userAuth, asyncRoute(async(req,res)=>{
   const client=await db.pool.connect();
   try {
     await client.query('BEGIN');
-    const ev=await client.query(`SELECT id FROM events WHERE id=$1 AND status='on_sale' AND starts_at>NOW() FOR SHARE`,[eventId]);
+    const ev=await client.query(`SELECT id,ticket_mode FROM events WHERE id=$1 AND status='on_sale' AND starts_at>NOW() FOR SHARE`,[eventId]);
     if(!ev.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'演出不存在或已停止售票'}); }
+    if(ticketTypeId && ev.rows[0].ticket_mode==='assigned_seat') { await client.query('ROLLBACK'); return res.status(400).json({error:'该演出仅支持指定座位购票'}); }
+    if(seatIds.length && ev.rows[0].ticket_mode==='tiered') { await client.query('ROLLBACK'); return res.status(400).json({error:'该演出仅支持按票档购票'}); }
     let items=[],total=0;
     if(ticketTypeId){
       const t=await client.query(`SELECT * FROM event_ticket_types WHERE id=$1 AND event_id=$2 AND sale_enabled=TRUE FOR UPDATE`,[ticketTypeId,eventId]);
