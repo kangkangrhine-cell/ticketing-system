@@ -210,4 +210,103 @@ router.post('/course-bookings/:id/cancel', userAuth, asyncRoute(async(req,res)=>
   res.json({data:r.rows[0]});
 }));
 
+
+/* Order lifecycle, ticket issuance and payment-provider callback. */
+router.post('/ticketing/orders/:id/cancel', userAuth, asyncRoute(async(req,res)=>{
+  const client=await db.pool.connect();
+  try{
+    await client.query('BEGIN');
+    const order=await client.query("SELECT id,status,expires_at FROM ticket_orders WHERE id=$1 AND user_id=$2 FOR UPDATE",[req.params.id,req.user.userId]);
+    if(!order.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'订单不存在'});}
+    if(order.rows[0].status!=='pending_payment'){await client.query('ROLLBACK');return res.status(409).json({error:'只有待支付订单可以取消'});}
+    const items=await client.query('SELECT ticket_type_id,seat_id,quantity FROM ticket_order_items WHERE order_id=$1',[req.params.id]);
+    for(const item of items.rows){
+      if(item.ticket_type_id)await client.query('UPDATE event_ticket_types SET held_count=GREATEST(0,held_count-$1) WHERE id=$2',[item.quantity,item.ticket_type_id]);
+      if(item.seat_id)await client.query("UPDATE event_seats SET status='available',hold_order_id=NULL,hold_expires_at=NULL WHERE id=$1 AND hold_order_id=$2 AND status='held'",[item.seat_id,req.params.id]);
+    }
+    const updated=await client.query("UPDATE ticket_orders SET status='cancelled',updated_at=NOW() WHERE id=$1 RETURNING id,order_no,status",[req.params.id]);
+    await client.query('COMMIT');
+    res.json({data:updated.rows[0]});
+  }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
+}));
+
+router.get('/ticketing/tickets',userAuth,asyncRoute(async(req,res)=>{
+  const r=await db.query(
+    `SELECT t.id,t.ticket_code,t.status,t.used_at,t.created_at,
+      o.order_no,e.title AS event_title,e.starts_at,e.venue,i.item_name
+     FROM issued_tickets t JOIN ticket_order_items i ON i.id=t.order_item_id
+     JOIN ticket_orders o ON o.id=i.order_id JOIN events e ON e.id=o.event_id
+     WHERE o.user_id=$1 ORDER BY t.created_at DESC LIMIT 200`,[req.user.userId]);
+  res.json({data:r.rows});
+}));
+
+router.post('/webhooks/payment',asyncRoute(async(req,res)=>{
+  const secret=process.env.PAYMENT_WEBHOOK_SECRET;
+  const signature=req.get('x-rhine-signature')||'';
+  if(!secret||!req.rawBody)return res.status(503).json({error:'支付回调尚未配置'});
+  const expected=crypto.createHmac('sha256',secret).update(req.rawBody).digest('hex');
+  const a=Buffer.from(signature,'hex'),b=Buffer.from(expected,'hex');
+  if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({error:'支付回调签名无效'});
+  const body=req.body||{};
+  const {orderNo,transactionId,amount,status}=body;
+  if(typeof orderNo!=='string'||typeof transactionId!=='string'||!transactionId||!Number.isFinite(Number(amount))||status!=='paid')
+    return res.status(400).json({error:'支付回调字段不完整'});
+  const provider=(process.env.PAYMENT_PROVIDER||'custom').trim();
+  const payloadHash=crypto.createHash('sha256').update(req.rawBody).digest('hex');
+  const client=await db.pool.connect();
+  try{
+    await client.query('BEGIN');
+    const prior=await client.query('SELECT order_id,payload_hash FROM payment_events WHERE provider=$1 AND provider_transaction_id=$2',[provider,transactionId]);
+    if(prior.rowCount){
+      const existing=await client.query('SELECT order_no FROM ticket_orders WHERE id=$1',[prior.rows[0].order_id]);
+      if(existing.rows[0]?.order_no!==orderNo){await client.query('ROLLBACK');return res.status(409).json({error:'交易流水已关联其他订单'});}
+      await client.query('COMMIT');
+      return res.json({ok:true,idempotent:true});
+    }
+    const order=await client.query("SELECT id,order_no,status,total_amount,expires_at FROM ticket_orders WHERE order_no=$1 FOR UPDATE",[orderNo]);
+    if(!order.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'订单不存在'});}
+    const o=order.rows[0];
+    if(Number(o.total_amount)!==Number(amount)){await client.query('ROLLBACK');return res.status(400).json({error:'支付金额与订单金额不一致'});}
+    if(o.status!=='pending_payment'||new Date(o.expires_at)<=new Date()){await client.query('ROLLBACK');return res.status(409).json({error:'订单已取消、过期或已完成，请联系工作人员核实退款'});}
+    await client.query('INSERT INTO payment_events(provider,provider_transaction_id,order_id,amount,payload_hash) VALUES($1,$2,$3,$4,$5)',[provider,transactionId,o.id,amount,payloadHash]);
+    const items=await client.query('SELECT id,ticket_type_id,seat_id,quantity FROM ticket_order_items WHERE order_id=$1 ORDER BY id',[o.id]);
+    for(const item of items.rows){
+      if(item.ticket_type_id){
+        const inv=await client.query('UPDATE event_ticket_types SET held_count=held_count-$1,sold_count=sold_count+$1 WHERE id=$2 AND held_count >= $1 RETURNING id',[item.quantity,item.ticket_type_id]);
+        if(!inv.rowCount)throw new Error('票档锁定库存异常，需人工核查');
+      }
+      if(item.seat_id){
+        const seat=await client.query("UPDATE event_seats SET status='sold',hold_order_id=NULL,hold_expires_at=NULL WHERE id=$1 AND hold_order_id=$2 AND status='held' RETURNING id",[item.seat_id,o.id]);
+        if(!seat.rowCount)throw new Error('座位锁定状态异常，需人工核查');
+      }
+      for(let n=0;n<item.quantity;n++){
+        await client.query('INSERT INTO issued_tickets(order_item_id,ticket_code) VALUES($1,$2)',[item.id,crypto.randomBytes(18).toString('hex').toUpperCase()]);
+      }
+    }
+    await client.query("UPDATE ticket_orders SET status='paid',paid_at=NOW(),updated_at=NOW() WHERE id=$1",[o.id]);
+    await client.query('COMMIT');
+    res.json({ok:true,issued:true});
+  }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
+}));
+
+router.get('/admin/ticketing/tickets',adminAuth,asyncRoute(async(req,res)=>{
+  const r=await db.query(
+    `SELECT t.id,t.ticket_code,t.status,t.used_at,t.created_at,o.order_no,u.phone,e.title AS event_title,i.item_name
+     FROM issued_tickets t JOIN ticket_order_items i ON i.id=t.order_item_id
+     JOIN ticket_orders o ON o.id=i.order_id JOIN app_users u ON u.id=o.user_id
+     JOIN events e ON e.id=o.event_id ORDER BY t.created_at DESC LIMIT 1000`);
+  res.json({data:r.rows});
+}));
+router.post('/admin/ticketing/tickets/:code/checkin',adminAuth,asyncRoute(async(req,res)=>{
+  const r=await db.query(
+    "UPDATE issued_tickets SET status='used',used_at=NOW() WHERE ticket_code=$1 AND status='valid' RETURNING id,ticket_code,status,used_at",
+    [req.params.code]);
+  if(!r.rowCount){
+    const prior=await db.query('SELECT status FROM issued_tickets WHERE ticket_code=$1',[req.params.code]);
+    if(!prior.rowCount)return res.status(404).json({error:'未找到此电子票'});
+    return res.status(409).json({error:prior.rows[0].status==='used'?'此票已核销':'此票已作废'});
+  }
+  res.json({data:r.rows[0]});
+}));
+
 module.exports = router;
