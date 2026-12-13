@@ -12,9 +12,13 @@ const defaultApi = 'http://192.168.31.20:4000';
 
 class Api {
   static String baseUrl = defaultApi;
+  static String? customerToken;
+  static String? customerPhone;
   static Future<void> load() async {
     final p = await SharedPreferences.getInstance();
     baseUrl = _clean(p.getString('api_base_url') ?? defaultApi);
+    customerToken = p.getString('customer_token');
+    customerPhone = p.getString('customer_phone');
   }
   static String _clean(String value) {
     var v = value.trim().replaceFirst(RegExp(r'/+$'), '');
@@ -26,6 +30,17 @@ class Api {
     final p = await SharedPreferences.getInstance();
     await p.setString('api_base_url', baseUrl);
   }
+  static Future<void> saveCustomerSession(String token, String phone) async {
+    final p = await SharedPreferences.getInstance();
+    customerToken = token; customerPhone = phone;
+    await p.setString('customer_token', token); await p.setString('customer_phone', phone);
+  }
+  static Future<void> clearCustomerSession() async {
+    final p = await SharedPreferences.getInstance();
+    customerToken = null; customerPhone = null;
+    await p.remove('customer_token'); await p.remove('customer_phone');
+  }
+  static Map<String, String> get authHeaders => customerToken == null ? {} : {'Authorization': 'Bearer $customerToken'};
   static Uri _uri(String path) => Uri.parse(baseUrl + (path.startsWith('/') ? path : '/' + path));
   static dynamic _decode(http.Response r) {
     dynamic data;
@@ -38,7 +53,7 @@ class Api {
   }
   static Future<dynamic> get(String path) async {
     try {
-      final r = await http.get(_uri(path), headers: {'Accept': 'application/json'}).timeout(const Duration(seconds: 15));
+      final r = await http.get(_uri(path), headers: {'Accept': 'application/json', ...authHeaders}).timeout(const Duration(seconds: 15));
       return _decode(r);
     } catch (e) {
       throw Exception('连接 ' + _uri(path).toString() + ' 失败：' + e.toString());
@@ -46,7 +61,7 @@ class Api {
   }
   static Future<dynamic> post(String path, Map<String, dynamic> body) async {
     try {
-      final r = await http.post(_uri(path), headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      final r = await http.post(_uri(path), headers: {'Content-Type': 'application/json', 'Accept': 'application/json', ...authHeaders},
         body: jsonEncode(body)).timeout(const Duration(seconds: 15));
       return _decode(r);
     } catch (e) {
@@ -304,32 +319,114 @@ class _CourseBookingPageState extends State<CourseBookingPage> {
         child: Padding(padding: const EdgeInsets.all(14), child: Text(sending ? '提交中…' : '提交预约'))),
     ]));
 }
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+class _ProfilePageState extends State<ProfilePage> {
+  Future<void> signOut() async { await Api.clearCustomerSession(); if(mounted) setState((){}); }
+  Future<void> login() async { await Navigator.push(context, MaterialPageRoute(builder: (_) => const PhoneLoginPage())); if(mounted) setState((){}); }
   @override
   Widget build(BuildContext context) => SafeArea(child: ListView(padding: EdgeInsets.zero, children: [
     const BrandHeader(title: '我的', subtitle: '管理您的演出订单、电子票与课程预约'),
     Container(margin: const EdgeInsets.symmetric(horizontal: 20), padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(color: navy, borderRadius: BorderRadius.circular(20)),
-      child: const Row(children: [
-        CircleAvatar(radius: 27, backgroundColor: Color(0xFF40546C), child: Icon(Icons.person, color: Colors.white, size: 30)),
-        SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('欢迎来到莱茵艺术厅', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          Text('演出与课程服务', style: TextStyle(color: Colors.white70, fontSize: 11)),
+      decoration: BoxDecoration(gradient: const LinearGradient(colors: [navy, Color(0xFF304B68)]), borderRadius: BorderRadius.circular(20)),
+      child: Row(children: [
+        const CircleAvatar(radius: 27, backgroundColor: Color(0xFF40546C), child: Icon(Icons.person, color: gold, size: 30)),
+        const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(Api.customerPhone ?? '欢迎来到莱茵艺术厅', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          Text(Api.customerToken == null ? '登录后管理订单与电子票' : '莱茵艺术厅会员', style: const TextStyle(color: Colors.white70, fontSize: 11)),
         ])),
+        if(Api.customerToken == null) TextButton(onPressed: login, child: const Text('登录', style: TextStyle(color: gold)))
+        else IconButton(onPressed: signOut, icon: const Icon(Icons.logout, color: Colors.white)),
       ])),
     const SizedBox(height: 18),
+    _menu(context, Icons.confirmation_number_outlined, '我的演出订单', Api.customerToken == null ? '登录后查看订单' : '查看购票记录', () async {
+      if(Api.customerToken == null) { await login(); }
+      if(context.mounted && Api.customerToken != null) Navigator.push(context, MaterialPageRoute(builder: (_) => const MyOrdersPage()));
+    }),
+    _menu(context, Icons.qr_code_2, '我的电子票', '查看已出票的二维码', () => _notice(context)),
+    _menu(context, Icons.school_outlined, '我的课程预约', '课程预约记录', () => _notice(context)),
     _menu(context, Icons.settings_ethernet, '服务器连接设置', '配置后台 API 并测试连接', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage()))),
-    _menu(context, Icons.confirmation_number_outlined, '我的演出订单', '正式订单服务尚未接入', () => _notice(context)),
-    _menu(context, Icons.qr_code_2, '我的电子票', '支付与电子票服务尚未接入', () => _notice(context)),
-    _menu(context, Icons.school_outlined, '我的课程预约', '预约信息已提交至后台', () => _notice(context)),
     _menu(context, Icons.support_agent, '联系客服', '咨询演出与课程', () => _notice(context)),
-    _menu(context, Icons.privacy_tip_outlined, '设置与隐私', '账号及隐私管理', () => _notice(context)),
   ]));
   static void _notice(BuildContext context) => showDialog(context: context, builder: (_) => const AlertDialog(title: Text('提示'), content: Text('该功能将在后续版本接入。')));
   Widget _menu(BuildContext context, IconData icon, String title, String subtitle, VoidCallback onTap) => Card(margin: const EdgeInsets.fromLTRB(20, 6, 20, 6), elevation: 0, color: Colors.white,
     child: ListTile(onTap: onTap, leading: Icon(icon, color: gold), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, color: navy)),
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)), trailing: const Icon(Icons.chevron_right)));
+}
+class PhoneLoginPage extends StatefulWidget {
+  const PhoneLoginPage({super.key});
+  @override
+  State<PhoneLoginPage> createState() => _PhoneLoginPageState();
+}
+class _PhoneLoginPageState extends State<PhoneLoginPage> {
+  final phone = TextEditingController(), code = TextEditingController();
+  bool sending = false, verifying = false;
+  String hint = '短信验证码服务尚未配置，接入短信服务商后即可使用。';
+  @override
+  void dispose() { phone.dispose(); code.dispose(); super.dispose(); }
+  Future<void> sendCode() async {
+    final p = phone.text.trim();
+    if(!RegExp(r'^1[3-9]\d{9}$').hasMatch(p)) { setState(()=>hint='请输入正确的中国大陆手机号'); return; }
+    setState(()=>sending=true);
+    try { await Api.post('/api/auth/sms/send', {'phone':p}); if(mounted) setState(()=>hint='验证码已发送，请注意查收短信。'); }
+    catch(e) { if(mounted) setState(()=>hint=e.toString().replaceFirst('Exception: ','')); }
+    finally { if(mounted) setState(()=>sending=false); }
+  }
+  Future<void> verify() async {
+    final p=phone.text.trim(), c=code.text.trim();
+    if(!RegExp(r'^1[3-9]\d{9}$').hasMatch(p) || !RegExp(r'^\d{6}$').hasMatch(c)) { setState(()=>hint='请填写正确手机号和6位验证码'); return; }
+    setState(()=>verifying=true);
+    try {
+      final result=await Api.post('/api/auth/sms/verify', {'phone':p,'code':c});
+      final data=result is Map ? result['user'] : null;
+      await Api.saveCustomerSession(textOf(result['token']), textOf(data is Map ? data['phone'] : p));
+      if(mounted) Navigator.pop(context,true);
+    } catch(e) { if(mounted) setState(()=>hint=e.toString().replaceFirst('Exception: ','')); }
+    finally { if(mounted) setState(()=>verifying=false); }
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(backgroundColor: paper, appBar: AppBar(title: const Text('手机号登录')),
+    body: ListView(padding: const EdgeInsets.all(24), children: [
+      const SizedBox(height: 28),
+      Container(width:64,height:64,decoration:BoxDecoration(color:navy,borderRadius:BorderRadius.circular(20)),child:const Icon(Icons.music_note,color:gold,size:38)),
+      const SizedBox(height:22),
+      const Text('欢迎来到莱茵艺术厅',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold,color:navy)),
+      const SizedBox(height:8),
+      const Text('使用手机号登录，管理您的演出订单与电子票。',style:TextStyle(color:Colors.black54)),
+      const SizedBox(height:28),
+      TextField(controller:phone,keyboardType:TextInputType.phone,maxLength:11,decoration:const InputDecoration(labelText:'中国大陆手机号',prefixText:'+86  ',border:OutlineInputBorder())),
+      const SizedBox(height:12),
+      Row(children:[Expanded(child:TextField(controller:code,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'短信验证码',border:OutlineInputBorder()))),const SizedBox(width:8),OutlinedButton(onPressed:sending?null:sendCode,child:Text(sending?'发送中':'获取验证码'))]),
+      const SizedBox(height:8),
+      Text(hint,style:const TextStyle(color:Colors.black54,fontSize:12)),
+      const SizedBox(height:20),
+      FilledButton(onPressed:verifying?null:verify,style:FilledButton.styleFrom(backgroundColor:navy,foregroundColor:gold,padding:const EdgeInsets.all(16)),child:Text(verifying?'登录中…':'登录 / 注册')),
+      const SizedBox(height:14),
+      const Text('登录即表示您同意平台用户协议及隐私政策。',textAlign:TextAlign.center,style:TextStyle(fontSize:11,color:Colors.black45)),
+    ]));
+}
+class MyOrdersPage extends StatefulWidget {
+  const MyOrdersPage({super.key});
+  @override
+  State<MyOrdersPage> createState() => _MyOrdersPageState();
+}
+class _MyOrdersPageState extends State<MyOrdersPage> {
+  late Future<List<Map<String,dynamic>>> future;
+  @override
+  void initState(){super.initState();future=load();}
+  Future<List<Map<String,dynamic>>> load() async => Api.rows(await Api.get('/api/ticketing/orders'));
+  Future<void> refresh() async {setState(()=>future=load());await future;}
+  @override
+  Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('我的演出订单')),body:RefreshIndicator(onRefresh:refresh,child:FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(context,snap){
+    if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+    if(snap.hasError)return Center(child:Text(snap.error.toString()));
+    final rows=snap.data??[];
+    if(rows.isEmpty)return const Center(child:Text('暂无演出订单'));
+    return ListView(padding:const EdgeInsets.all(16),children:rows.map((o)=>Card(color:Colors.white,elevation:0,child:ListTile(title:Text(textOf(o['event_title'],'演出')),subtitle:Text('订单号：'+textOf(o['order_no'])+'\n状态：'+textOf(o['status'])),trailing:Text('¥'+textOf(o['total_amount']))))).toList());
+  })));
 }
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
