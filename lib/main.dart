@@ -484,13 +484,17 @@ class MyCourseBookingsPage extends StatefulWidget{
 }
 class _MyCourseBookingsPageState extends State<MyCourseBookingsPage>{
   late Future<List<Map<String,dynamic>>> future;
+  bool cancelling=false;
   @override void initState(){super.initState();future=load();}
   Future<List<Map<String,dynamic>>> load()async=>Api.rows(await Api.get('/api/course-bookings'));
   Future<void> refresh()async{setState(()=>future=load());await future;}
   Future<void> cancel(Map<String,dynamic> b)async{
     final yes=await showDialog<bool>(context:context,builder:(_)=>AlertDialog(title:const Text('取消课程预约'),content:const Text('确定取消这条尚未处理的预约吗？'),actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('返回')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('确认取消'))]));
     if(yes!=true)return;
-    try{await Api.post('/api/course-bookings/'+textOf(b['id'])+'/cancel',{});if(mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('预约已取消')));await refresh();}}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+    setState(()=>cancelling=true);
+    try{await Api.post('/api/course-bookings/'+textOf(b['id'])+'/cancel',{});if(mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('预约已取消')));await refresh();}}
+    catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+    finally{if(mounted)setState(()=>cancelling=false);}
   }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('我的课程预约')),body:RefreshIndicator(onRefresh:refresh,child:FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(context,snap){
     if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
@@ -503,7 +507,7 @@ class _MyCourseBookingsPageState extends State<MyCourseBookingsPage>{
         Row(children:[Expanded(child:Text(textOf(b['course_title'],'艺术课程'),style:const TextStyle(fontWeight:FontWeight.bold,color:navy,fontSize:16))),Text(label,style:const TextStyle(fontSize:11,color:navy))]),
         const SizedBox(height:8),Text('学员：'+textOf(b['contact_name'])),Text('联系电话：'+textOf(b['phone'])),Text('提交时间：'+dateOf(b['created_at']),style:const TextStyle(color:Colors.black54,fontSize:12)),
         if(textOf(b['note']).isNotEmpty)Text('备注：'+textOf(b['note'])),
-        if(status=='pending')Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>cancel(b),child:const Text('取消预约'))),
+        if(status=='pending')Align(alignment:Alignment.centerRight,child:TextButton(onPressed:cancelling?null:()=>cancel(b),child:Text(cancelling?'处理中…':'取消预约'))),
       ])));
     }).toList());
   })));
