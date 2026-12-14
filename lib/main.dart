@@ -390,7 +390,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
             Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(section,style:const TextStyle(color:navy,fontWeight:FontWeight.bold))),
             ...((sections[section]!.keys.toList()..sort()).map((row)=>Padding(padding:const EdgeInsets.only(bottom:7),child:Row(children:[
               SizedBox(width:28,child:Text(row,style:const TextStyle(fontSize:10,color:Colors.black54))),
-              Expanded(child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:sections[section]![row]!..sort((a,b)=>textOf(a['seat_label']).compareTo(textOf(b['seat_label']))),children:sections[section]![row]!.map((seat){
+              Expanded(child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:(sections[section]![row]!..sort((a,b)=>textOf(a['seat_label']).compareTo(textOf(b['seat_label'])))).map((seat){
                 final id=int.tryParse(textOf(seat['id']))??0;
                 final status=textOf(seat['status']);
                 final available=status=='available';
