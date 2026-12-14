@@ -187,6 +187,7 @@ class BrandHeader extends StatelessWidget {
     ]),
   );
 }
+Widget _seatLegend(Color color,String label)=>Row(mainAxisSize:MainAxisSize.min,children:[Container(width:12,height:12,decoration:BoxDecoration(color:color,borderRadius:BorderRadius.circular(3))),const SizedBox(width:5),Text(label,style:const TextStyle(fontSize:11,color:Colors.black54))]);
 String textOf(dynamic v, [String fallback = '']) => v == null ? fallback : v.toString();
 String orderStatusLabel(String status)=>({'pending_payment':'待支付','paid':'已支付','cancelled':'已取消','expired':'已过期','refunded':'已退款'}[status]??status);
 String dateOf(dynamic v) {
@@ -364,7 +365,45 @@ class _EventDetailPageState extends State<EventDetailPage> {
     if(widget.event.ticketMode=='assigned_seat'||widget.event.ticketMode=='both')...[
       const SizedBox(height:24),const Text('选择座位',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:navy)),
       const Text('绿色为可选座位，金色为已选座位，灰色为不可选座位。'),
-      FutureBuilder<List<Map<String,dynamic>>>(future:seats,builder:(context,snap){if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(snap.hasError)return Text('座位读取失败：${snap.error}');final list=snap.data??[];if(list.isEmpty)return const Text('当前演出尚未配置座位，请联系工作人员。');return Column(children:[Container(width:double.infinity,padding:const EdgeInsets.all(9),color:navy,child:const Text('舞 台',textAlign:TextAlign.center,style:TextStyle(color:gold))),Wrap(spacing:7,runSpacing:7,children:list.map((seat){final id=int.tryParse(textOf(seat['id']))??0;final status=textOf(seat['status']);final available=status=='available';final chosen=selectedSeats.contains(id);return InkWell(onTap:available?()=>setState(()=>chosen?selectedSeats.remove(id):selectedSeats.add(id)):null,child:Container(padding:const EdgeInsets.all(9),decoration:BoxDecoration(color:chosen?gold:available?const Color(0xFFE8EFE9):Colors.grey.shade300,borderRadius:BorderRadius.circular(7)),child:Text(textOf(seat['seat_code']),style:const TextStyle(fontSize:10))));}).toList()),Text('已选 ${selectedSeats.length} 个座位（最多8个）'),OutlinedButton(onPressed:sending||selectedSeats.isEmpty||selectedSeats.length>8?null:()=>order(bySeat:true),child:const Text('按所选座位创建订单'))]);})
+      FutureBuilder<List<Map<String,dynamic>>>(future:seats,builder:(context,snap){
+        if(snap.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+        if(snap.hasError)return Text('座位读取失败：${snap.error}');
+        final list=snap.data??[];
+        if(list.isEmpty)return const Text('当前演出尚未配置座位，请联系工作人员。');
+        final sections=<String,Map<String,List<Map<String,dynamic>>>>{};
+        for(final seat in list){
+          final section=textOf(seat['section_name'],'默认区域');
+          final row=textOf(seat['row_label'],'');
+          sections.putIfAbsent(section,()=>{});
+          sections[section]!.putIfAbsent(row,()=>[]).add(seat);
+        }
+        final sectionNames=sections.keys.toList()..sort();
+        final legend=Wrap(spacing:14,runSpacing:8,children:[
+          _seatLegend(const Color(0xFFE8EFE9),'可选'),
+          _seatLegend(gold,'已选'),
+          _seatLegend(Colors.grey.shade300,'不可选'),
+        ]);
+        return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Container(width:double.infinity,padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:navy,borderRadius:BorderRadius.circular(9)),child:const Text('舞 台',textAlign:TextAlign.center,style:TextStyle(color:gold,fontWeight:FontWeight.bold,letterSpacing:4))),
+          const SizedBox(height:12),legend,const SizedBox(height:14),
+          ...sectionNames.map((section)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(section,style:const TextStyle(color:navy,fontWeight:FontWeight.bold))),
+            ...((sections[section]!.keys.toList()..sort()).map((row)=>Padding(padding:const EdgeInsets.only(bottom:7),child:Row(children:[
+              SizedBox(width:28,child:Text(row,style:const TextStyle(fontSize:10,color:Colors.black54))),
+              Expanded(child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:sections[section]![row]!..sort((a,b)=>textOf(a['seat_label']).compareTo(textOf(b['seat_label']))),children:sections[section]![row]!.map((seat){
+                final id=int.tryParse(textOf(seat['id']))??0;
+                final status=textOf(seat['status']);
+                final available=status=='available';
+                final chosen=selectedSeats.contains(id);
+                return Padding(padding:const EdgeInsets.only(right:5),child:InkWell(onTap:available?()=>setState(()=>chosen?selectedSeats.remove(id):selectedSeats.add(id)):null,child:Container(width:34,height:34,alignment:Alignment.center,decoration:BoxDecoration(color:chosen?gold:available?const Color(0xFFE8EFE9):Colors.grey.shade300,borderRadius:BorderRadius.circular(7),border:Border.all(color:chosen?navy:Colors.transparent)),child:Text(textOf(seat['seat_label'],textOf(seat['seat_code'])),style:const TextStyle(fontSize:9,color:navy,fontWeight:FontWeight.w600)))));
+              }).toList()))),
+            ]))))
+          ])),
+          const SizedBox(height:12),
+          Text('已选 ${selectedSeats.length} 个座位（最多8个）',style:const TextStyle(color:navy,fontWeight:FontWeight.w600)),
+          OutlinedButton(onPressed:sending||selectedSeats.isEmpty||selectedSeats.length>8?null:()=>order(bySeat:true),child:const Text('按所选座位创建订单')),
+        ]);
+      })
     ],
   ]));
 }
