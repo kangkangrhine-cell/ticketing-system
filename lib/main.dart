@@ -746,11 +746,21 @@ class _MyTicketsPageState extends State<MyTicketsPage>{
             return Card(color:Colors.white,elevation:0,margin:const EdgeInsets.only(bottom:14),child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.center,children:[
               Text(textOf(t['event_title'],'莱茵艺术厅演出'),style:const TextStyle(color:navy,fontWeight:FontWeight.bold,fontSize:17)),
               const SizedBox(height:6),Text(textOf(t['item_name']),style:const TextStyle(color:Colors.black54)),
-              const SizedBox(height:14),QrImageView(data:code,size:176,backgroundColor:Colors.white),
+              const SizedBox(height:14),
+              InkWell(borderRadius:BorderRadius.circular(12),onTap:()=>showDialog(context:context,builder:(_)=>Dialog(child:Padding(padding:const EdgeInsets.all(22),child:Column(mainAxisSize:MainAxisSize.min,children:[
+                Text(textOf(t['event_title'],'莱茵艺术厅演出'),textAlign:TextAlign.center,style:const TextStyle(color:navy,fontWeight:FontWeight.bold,fontSize:18)),
+                const SizedBox(height:8),Text(textOf(t['item_name']),style:const TextStyle(color:Colors.black54)),
+                const SizedBox(height:16),QrImageView(data:code,size:250,backgroundColor:Colors.white),
+                const SizedBox(height:12),SelectableText(code,textAlign:TextAlign.center,style:const TextStyle(fontSize:11,color:Colors.black54)),
+                const SizedBox(height:12),Text(valid?'待入场核验':'已使用 / 已失效',style:TextStyle(color:valid?Colors.green:Colors.grey,fontWeight:FontWeight.bold)),
+                const SizedBox(height:14),SizedBox(width:double.infinity,child:OutlinedButton(onPressed:()=>Navigator.pop(context),child:const Text('关闭'))),
+              ])))),child:QrImageView(data:code,size:176,backgroundColor:Colors.white)),
+              const SizedBox(height:6),const Text('点击二维码可放大展示',style:TextStyle(fontSize:10,color:Colors.black38)),
               const SizedBox(height:8),SelectableText(code,style:const TextStyle(fontSize:11,color:Colors.black54)),
               const SizedBox(height:8),Text(valid?'待入场核验':'已使用 / 已失效',style:TextStyle(color:valid?Colors.green:Colors.grey,fontWeight:FontWeight.bold)),
               const SizedBox(height:5),Text('订单号：${textOf(t['order_no'])}',style:const TextStyle(fontSize:11,color:Colors.black45)),
               Text('演出时间：${dateOf(t['starts_at'])}',style:const TextStyle(fontSize:11,color:Colors.black45)),
+              Text('演出地点：${textOf(t['venue'],'莱茵艺术厅')}',style:const TextStyle(fontSize:11,color:Colors.black45)),
             ])));
           }).toList());
         })),
