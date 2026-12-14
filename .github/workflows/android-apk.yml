@@ -38,7 +38,7 @@ jobs:
           node-version: 20
       - name: Install backend dependencies
         working-directory: backend
-        run: npm install
+        run: npm ci
       - name: Validate JavaScript syntax
         run: |
           node --check backend/src/server.js
@@ -65,6 +65,12 @@ jobs:
           JWT_SECRET: test-only-secret-with-more-than-thirty-two-characters
         run: npm run migrate
 
+      - name: Run isolated ticketing tests
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgres://rhine:rhine_test_password@localhost:5432/rhine_ticketing
+        run: node --test test/integration.test.js
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -84,28 +90,19 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android project
-        run: flutter create --platforms=android --org com.rhineartshall .
-
-      - name: Configure Android network access for LAN testing
+      - name: Generate branded Android preview
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('android/app/src/main/AndroidManifest.xml')
-          s = p.read_text()
-          if 'android.permission.INTERNET' not in s:
-              s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>' + chr(10) + '<application', 1)
-          if 'android:usesCleartextTraffic=' not in s:
-              s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
-          p.write_text(s)
-          print(s)
-          PY
+          flutter create --no-pub --platforms=android --org com.rhineartshall --project-name rhine_arts_hall .
+          python3 scripts/prepare_android.py
 
       - name: Resolve dependencies
         run: flutter pub get
 
       - name: Analyze Dart source
-        run: flutter analyze --no-fatal-infos lib/main.dart
+        run: flutter analyze --no-fatal-infos lib test
+
+      - name: Test mobile journeys
+        run: flutter test --no-pub
 
       - name: Build release APK (retry transient dependency throttling)
         run: |

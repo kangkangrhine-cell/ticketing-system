@@ -25,7 +25,8 @@ app.use(cors({ origin(origin, callback) {
 app.use(express.urlencoded({ extended: false, limit: '1mb', verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
 app.use(express.json({ limit: '1mb', verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
 app.use('/api/admin/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false }));
-app.use('/api/auth/sms', rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false }));
+app.use('/api/auth/sms/verify', rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:true,legacyHeaders:false}));
+app.use('/api/auth/sms/send', rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false }));
 
 const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const statuses = ['draft', 'preparing', 'on_sale', 'sold_out', 'ended'];
@@ -139,8 +140,12 @@ app.get('/api/admin/course-bookings', asyncRoute(async (_req, res) => {
 
 app.use((req, res) => res.status(404).json({ error: '接口不存在' }));
 app.use((err, _req, res, _next) => {
-  console.error(err);
+  if(err.code==='23505')return res.status(409).json({error:'记录已存在，请检查名称或编号'});
+  if(err.code==='23503')return res.status(409).json({error:'已有订单或预约关联，请下架或关闭'});
+  if(['22001','22P02','23514','22003'].includes(err.code)||err.type==='entity.parse.failed')return res.status(400).json({error:'数据格式有误，请检查输入'});
+  console.error('API request failed:',err.code||err.name);
   res.status(500).json({ error: '服务器内部错误' });
 });
 
-app.listen(port, () => { console.log(`Rhine Arts Hall API listening on :${port}`); startOrderExpiryWorker(); });
+module.exports=app;
+if(require.main===module)app.listen(port, () => { console.log(`Rhine Arts Hall API listening on :${port}`); startOrderExpiryWorker(); });

@@ -77,10 +77,11 @@ async function createAlipayPrecreate(order, eventTitle) {
 }
 
 function verifyWechatNotification(headers, rawBody) {
-  const timestamp = headers['wechatpay-timestamp'];
-  const nonce = headers['wechatpay-nonce'];
-  const signature = headers['wechatpay-signature'];
-  const serial = headers['wechatpay-serial'];
+  const header = key => typeof headers.get === 'function' ? headers.get(key) : headers[key];
+  const timestamp = header('wechatpay-timestamp');
+  const nonce = header('wechatpay-nonce');
+  const signature = header('wechatpay-signature');
+  const serial = header('wechatpay-serial');
   const expectedSerial = process.env.WECHAT_PAY_PLATFORM_SERIAL;
   if (!timestamp || !nonce || !signature || !serial || !expectedSerial || serial !== expectedSerial) return false;
   const seconds = Number(timestamp);
@@ -105,4 +106,12 @@ function verifyAlipayNotification(params) {
   const publicKey = readKey(process.env.ALIPAY_PUBLIC_KEY_PATH, process.env.ALIPAY_PUBLIC_KEY);
   return rsaVerify(sortedAlipayContent(params), params.sign, publicKey);
 }
-module.exports = { createWechatNative, createAlipayPrecreate, verifyWechatNotification, decryptWechatResource, verifyAlipayNotification, amountYuan };
+function channels(){
+  const env=process.env;
+  const key=name=>Boolean(env[name] || (env[name+'_PATH']&&fs.existsSync(env[name+'_PATH'])));
+  const output=[];
+  if(env.WECHAT_PAY_APP_ID&&env.WECHAT_PAY_MCH_ID&&env.WECHAT_PAY_CERT_SERIAL&&env.WECHAT_PAY_NOTIFY_URL&&env.WECHAT_PAY_PLATFORM_SERIAL&&env.WECHAT_PAY_API_V3_KEY&&key('WECHAT_PAY_PRIVATE_KEY')&&key('WECHAT_PAY_PLATFORM_PUBLIC_KEY'))output.push('wechat');
+  if(env.ALIPAY_APP_ID&&env.ALIPAY_NOTIFY_URL&&key('ALIPAY_PRIVATE_KEY')&&key('ALIPAY_PUBLIC_KEY'))output.push('alipay');
+  return output;
+}
+module.exports = { channels, createWechatNative, createAlipayPrecreate, verifyWechatNotification, decryptWechatResource, verifyAlipayNotification, amountYuan };
