@@ -437,7 +437,11 @@ class _ProfilePageState extends State<ProfilePage>{
   void reload(){profile=Api.customerToken==null?null:loadProfile();}
   Future<Map<String,dynamic>> loadProfile()async{final r=await Api.get('/api/me');return Map<String,dynamic>.from(r['data'] as Map);}
   Future<void> login()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>const PhoneLoginPage()));if(mounted)setState(reload);}
-  Future<void> signOut()async{await Api.clearCustomerSession();if(mounted)setState(reload);}
+  Future<void> signOut()async{
+    final yes=await showDialog<bool>(context:context,builder:(_)=>AlertDialog(title:const Text('退出登录'),content:const Text('退出后仍可浏览演出和课程，购票及查看电子票需要重新登录。'),actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('暂不退出')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('确认退出'))]));
+    if(yes!=true)return;
+    await Api.clearCustomerSession();if(mounted)setState(reload);
+  }
   Future<void> edit()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>const ProfileEditPage()));if(mounted)setState(reload);}
   Future<void> openLoginPage(Widget page)async{if(Api.customerToken==null)await login();if(mounted&&Api.customerToken!=null)Navigator.push(context,MaterialPageRoute(builder:(_)=>page));}
   @override Widget build(BuildContext context)=>SafeArea(child:ListView(padding:EdgeInsets.zero,children:[
@@ -512,14 +516,25 @@ class PhoneLoginPage extends StatefulWidget {
 class _PhoneLoginPageState extends State<PhoneLoginPage> {
   final phone = TextEditingController(), code = TextEditingController();
   bool sending = false, verifying = false;
+  int resendSeconds = 0;
+  Timer? resendTimer;
   String hint = '短信验证码服务尚未配置，接入短信服务商后即可使用。';
   @override
-  void dispose() { phone.dispose(); code.dispose(); super.dispose(); }
+  void dispose() { resendTimer?.cancel(); phone.dispose(); code.dispose(); super.dispose(); }
+  void startResendCountdown(){
+    resendTimer?.cancel();
+    setState(()=>resendSeconds=60);
+    resendTimer=Timer.periodic(const Duration(seconds:1),(timer){
+      if(!mounted){timer.cancel();return;}
+      if(resendSeconds<=1){timer.cancel();setState(()=>resendSeconds=0);}
+      else setState(()=>resendSeconds--);
+    });
+  }
   Future<void> sendCode() async {
     final p = phone.text.trim();
     if(!RegExp(r'^1[3-9]\d{9}$').hasMatch(p)) { setState(()=>hint='请输入正确的中国大陆手机号'); return; }
     setState(()=>sending=true);
-    try { await Api.post('/api/auth/sms/send', {'phone':p}); if(mounted) setState(()=>hint='验证码已发送，请注意查收短信。'); }
+    try { await Api.post('/api/auth/sms/send', {'phone':p}); if(mounted){setState(()=>hint='验证码已发送，请注意查收短信。');startResendCountdown();} }
     catch(e) { if(mounted) setState(()=>hint=e.toString().replaceFirst('Exception: ','')); }
     finally { if(mounted) setState(()=>sending=false); }
   }
@@ -545,9 +560,9 @@ class _PhoneLoginPageState extends State<PhoneLoginPage> {
       const SizedBox(height:8),
       const Text('使用手机号登录，管理您的演出订单与电子票。',style:TextStyle(color:Colors.black54)),
       const SizedBox(height:28),
-      TextField(controller:phone,keyboardType:TextInputType.phone,maxLength:11,decoration:const InputDecoration(labelText:'中国大陆手机号',prefixText:'+86  ',border:OutlineInputBorder())),
+      TextField(controller:phone,keyboardType:TextInputType.phone,textInputAction:TextInputAction.next,autofillHints:const [AutofillHints.telephoneNumber],maxLength:11,decoration:const InputDecoration(labelText:'中国大陆手机号',prefixText:'+86  ',border:OutlineInputBorder())),
       const SizedBox(height:12),
-      Row(children:[Expanded(child:TextField(controller:code,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'短信验证码',border:OutlineInputBorder()))),const SizedBox(width:8),OutlinedButton(onPressed:sending?null:sendCode,child:Text(sending?'发送中':'获取验证码'))]),
+      Row(children:[Expanded(child:TextField(controller:code,keyboardType:TextInputType.number,textInputAction:TextInputAction.done,autofillHints:const [AutofillHints.oneTimeCode],maxLength:6,decoration:const InputDecoration(labelText:'短信验证码',border:OutlineInputBorder()))),const SizedBox(width:8),OutlinedButton(onPressed:sending||resendSeconds>0?null:sendCode,child:Text(sending?'发送中…':resendSeconds>0?'${resendSeconds}s 后重试':'获取验证码'))]),
       const SizedBox(height:8),
       Text(hint,style:const TextStyle(color:Colors.black54,fontSize:12)),
       const SizedBox(height:20),
