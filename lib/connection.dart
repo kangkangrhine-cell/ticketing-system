@@ -3,6 +3,14 @@ part of 'main.dart';
 class Api {
   static String baseUrl = '', lastServer = '';
   static bool get demo => baseUrl.isEmpty;
+  static bool practice = false;
+  static bool get testMode => demo || practice;
+  static String get badge => demo
+      ? '本机体验'
+      : practice
+          ? '电脑联调'
+          : '剧院后台';
+
   static String? customerToken, customerPhone;
   static final changes = ValueNotifier<int>(0);
   static const vault = FlutterSecureStorage();
@@ -13,6 +21,7 @@ class Api {
     lastServer = prefs.getString('last_server') ?? '';
     baseUrl = prefs.getString('api_base_url') ??
         const String.fromEnvironment('API_BASE_URL');
+    practice = !demo && prefs.getString('lab_server') == baseUrl;
     customerPhone = customerToken = null;
     // Do not carry legacy plaintext credentials into this build.
     await prefs.remove('customer_token');
@@ -63,19 +72,68 @@ class Api {
 
   static Future<void> switchTo(String address) async {
     final target = address.isEmpty ? '' : normalize(address);
+    bool lab = false;
     if (target.isNotEmpty) {
       final r = await _remote('GET', target, '/api/health', null, null);
       if (r['ok'] != true ||
           r['database'] != 'connected' ||
           r['service'] != 'rhine-arts-hall-api')
         throw Exception('未连接到莱茵艺术厅数据库，已保留原设置');
+      lab = r['mode'] == 'practice';
       lastServer = target;
       await prefs.setString('last_server', target);
     }
-    if (target == baseUrl) return;
+    if (target == baseUrl && lab == practice) return;
     await clearCustomerSession();
     await prefs.setString('api_base_url', target);
+    await prefs.setString('lab_server', lab ? target : '');
+    practice = lab;
     baseUrl = target;
+    changes.value++;
+  }
+
+  static String pairingAddress(String raw) {
+    var address = raw.trim();
+    if (address.isEmpty) throw Exception('请输入电脑网页显示的地址');
+    if (!address.contains('://')) {
+      if (!address.contains(':')) address += ':4180';
+      address = 'http://$address';
+    }
+    final host = normalize(address);
+    final u = Uri.parse(host);
+    if (u.scheme != 'http' ||
+        u.port != 4180 ||
+        u.host.split('.').any((part) => (int.tryParse(part) ?? 256) > 255)) {
+      throw Exception('请使用电脑联调页显示的局域网地址和端口 4180');
+    }
+    return host;
+  }
+
+  static Future<void> pair(String address, String code) async {
+    final host = pairingAddress(address);
+    if (!RegExp(r'^\d{8}$').hasMatch(code)) throw Exception('请输入网页生成的 8 位配对码');
+    final health = await _remote('GET', host, '/api/health', null, null);
+    if (health['service'] != 'rhine-arts-hall-api' ||
+        health['mode'] != 'practice' ||
+        health['database'] != 'connected') throw Exception('请确认电脑已启动新版联调包');
+    final r =
+        await _remote('POST', host, '/api/auth/pair', {'code': code}, null);
+    if (r['mode'] != 'practice' ||
+        r['token'] is! String ||
+        r['user']?['phone'] is! String) throw Exception('电脑未返回有效的联调身份');
+    // Only retire an existing session after a successful pairing.
+    final token = r['token'] as String, phone = r['user']['phone'] as String;
+    await vault.write(
+        key: 'audience',
+        value: jsonEncode({'host': host, 'token': token, 'phone': phone}));
+    await prefs.remove('preview_signed_in');
+    await prefs.setString('practice_recent', host);
+    await prefs.setString('lab_server', host);
+    await prefs.setString('api_base_url', host);
+    baseUrl = host;
+    practice = true;
+    customerToken = token;
+    customerPhone = phone;
     changes.value++;
   }
 
@@ -150,6 +208,9 @@ class Api {
         path.startsWith('/api/auth/');
     if (!public && customerToken == null) throw Exception('请重新登录');
     if (demo) return Rehearsal.request(path, body);
+    if (!practice && path.endsWith('/practice-issue'))
+      throw Exception('正式后台不能使用联调出票');
+    if (practice && path.endsWith('/payments')) throw Exception('联调不能支付');
     if (path.startsWith('/local/') || path.endsWith('/rehearse'))
       throw Exception('仅限本机体验');
     return _remote(method, baseUrl, path, body, public ? null : customerToken);
@@ -177,7 +238,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   final controller =
-      TextEditingController(text: Api.demo ? Api.lastServer : Api.baseUrl);
+      TextEditingController(text: Api.testMode ? Api.lastServer : Api.baseUrl);
   bool busy = false;
   String? error;
   @override
@@ -200,7 +261,13 @@ class _SettingsPageState extends State<SettingsPage> {
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const MainShell()), (_) => false);
-      notice(context, local ? '已切换到本机体验' : '剧院服务器连接成功');
+      notice(
+          context,
+          local
+              ? '已切换到本机体验'
+              : Api.practice
+                  ? '已连接电脑，请生成配对码登录'
+                  : '剧院服务器连接成功');
     } catch (e) {
       if (mounted) setState(() => error = message(e));
     } finally {
@@ -221,7 +288,12 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(title: const Text('服务器连接设置')),
       body: ListView(padding: const EdgeInsets.all(20), children: [
-        Text(Api.demo ? '当前为本机体验' : '当前已选剧院后台', style: heading),
+        Text('当前 · ${Api.badge}', style: heading),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+            onPressed: busy ? null : () => openPairing(context),
+            icon: const Icon(Icons.devices),
+            label: const Text('连接电脑联调')),
         const SizedBox(height: 12),
         const Text('切换数据来源后需重新登录。体验订单只保存在本机，无法在场馆核销。'),
         const SizedBox(height: 26),

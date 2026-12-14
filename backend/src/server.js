@@ -18,6 +18,7 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 
 const allowedOrigins = (process.env.CORS_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
 app.use(helmet());
+app.use('/api',(_req,res,next)=>{res.set('Cache-Control','no-store');next()});
 app.use(cors({ origin(origin, callback) {
   if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
   return callback(new Error('Origin not allowed by CORS'));
@@ -37,7 +38,7 @@ const optionalText = (v, max = 5000) => v == null || (typeof v === 'string' && v
 
 app.get('/api/health', asyncRoute(async (_req, res) => {
   await db.query('SELECT 1');
-  res.json({ ok: true, service: 'rhine-arts-hall-api', database: 'connected' });
+  res.json({ ok: true, service: 'rhine-arts-hall-api', database: 'connected', mode: db.isPractice?'practice':'venue' });
 }));
 
 app.post('/api/admin/login', asyncRoute(async (req, res) => {
@@ -74,6 +75,23 @@ app.get('/api/courses', asyncRoute(async (_req, res) => {
 app.use('/api', ticketingRoutes);
 
 app.use('/api/admin', requireAdmin);
+app.get('/api/admin/overview',asyncRoute(async(_req,res)=>{
+ const totals=await db.query(`SELECT
+   (SELECT COUNT(*) FROM events WHERE status='on_sale' AND starts_at>NOW()) as shows,
+   (SELECT COUNT(*) FROM ticket_orders WHERE status='pending_payment' AND expires_at>NOW()) AS waiting,
+   (SELECT COUNT(*) FROM course_bookings WHERE status='pending') AS bookings,
+   (SELECT COUNT(*) FROM issued_tickets WHERE status<>'void') AS issued,
+   (SELECT COUNT(*) FROM issued_tickets WHERE status='used') AS admitted,
+   (SELECT COALESCE(SUM(total_amount),0) FROM ticket_orders WHERE status='paid') AS total`);
+ const events=await db.query(`SELECT e.id,e.title,e.starts_at,e.venue,e.status,
+   COUNT(t.id) FILTER(WHERE t.status='used') AS used,
+   COUNT(t.id) FILTER(WHERE t.status IN ('valid','used')) AS issued
+   FROM events e LEFT JOIN ticket_orders o ON o.event_id=e.id LEFT JOIN ticket_order_items i ON i.order_id=o.id
+   LEFT JOIN issued_tickets t ON t.order_item_id=i.id
+   WHERE e.status IN ('on_sale','sold_out') AND e.starts_at>=NOW()-interval '12 hours'
+   GROUP BY e.id ORDER BY e.starts_at LIMIT 12`);
+ res.json({data:{...totals.rows[0],events:events.rows}});
+}));
 app.get('/api/admin/events', asyncRoute(async (_req, res) => {
   const result = await db.query('SELECT * FROM events ORDER BY starts_at DESC');
   res.json({ data: result.rows });

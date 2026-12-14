@@ -96,7 +96,7 @@ class _PaymentPageState extends State<PaymentPage> {
     final channels = order?['channels'] as List?;
     final enabled = channels == null || channels.contains(provider);
     return Scaffold(
-        appBar: AppBar(title: Text(Api.demo ? '订单体验' : '订单结算')),
+        appBar: AppBar(title: Text(Api.testMode ? Api.badge : '订单结算')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
           Container(
               padding: const EdgeInsets.all(20),
@@ -138,6 +138,13 @@ class _PaymentPageState extends State<PaymentPage> {
                 child: Text(
                     "${line['item_name']} × ${line['quantity']}    ¥${line['unit_price']} / 张",
                     style: muted)),
+          if (Api.practice)
+            const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('电脑联调 · 不收款，测试票仅供本次联调核销',
+                    style: TextStyle(
+                        color: Color(0xff895326),
+                        fontWeight: FontWeight.w600))),
           if (Api.demo)
             const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
@@ -156,7 +163,7 @@ class _PaymentPageState extends State<PaymentPage> {
                 child: const Text('查看本单电子票'))
           ],
           if (pending) ...[
-            if (!Api.demo) ...[
+            if (!Api.testMode) ...[
               const SizedBox(height: 16),
               SegmentedButton<String>(
                   showSelectedIcon: false,
@@ -176,17 +183,23 @@ class _PaymentPageState extends State<PaymentPage> {
               if (!enabled)
                 const Text('场馆暂未开通此支付方式。订单到期后自动释放，也可现在取消。', style: muted),
             ],
-            if (Api.demo || enabled)
+            if (Api.testMode || enabled)
               FilledButton(
                   onPressed: busy
                       ? null
-                      : () => act(Api.demo ? 'rehearse' : 'payments'),
+                      : () => act(Api.demo
+                          ? 'rehearse'
+                          : Api.practice
+                              ? 'practice-issue'
+                              : 'payments'),
                   child: Text(busy
                       ? '处理中…'
                       : Api.demo
                           ? '生成体验票'
-                          : '生成付款码')),
-            if (qr != null && !Api.demo)
+                          : Api.practice
+                              ? '生成联调票'
+                              : '生成付款码')),
+            if (qr != null && !Api.testMode)
               Card(
                   color: Colors.white,
                   child: Column(children: [
@@ -221,6 +234,46 @@ class MyTicketsPage extends StatefulWidget {
 
 class _MyTicketsPageState extends State<MyTicketsPage> {
   late Future<List<RowData>> future = load();
+  Timer? watch;
+  bool polling = false;
+  @override
+  void initState() {
+    super.initState();
+    if (Api.practice)
+      watch = Timer.periodic(const Duration(seconds: 5), (_) async {
+        if (!mounted ||
+            polling ||
+            ModalRoute.of(context)?.isCurrent != true ||
+            WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+          return;
+        polling = true;
+        final active = future;
+        try {
+          final before = await active, after = await load();
+          if (mounted &&
+              active == future &&
+              jsonEncode(before) != jsonEncode(after)) {
+            setState(() {
+              future = Future.value(after);
+            });
+          }
+        } catch (_) {
+          if (mounted && Api.customerToken == null) {
+            watch?.cancel();
+            await refresh();
+          }
+        } finally {
+          polling = false;
+        }
+      });
+  }
+
+  @override
+  void dispose() {
+    watch?.cancel();
+    super.dispose();
+  }
+
   Future<List<RowData>> load() async {
     final rows = Api.rows(await Api.get('/api/ticketing/tickets'));
     return rows
@@ -262,6 +315,9 @@ class _MyTicketsPageState extends State<MyTicketsPage> {
                   Text(textOf(item['item_name'])),
                   QrImageView(
                       data: code, size: 260, backgroundColor: Colors.white),
+                  if (Api.practice)
+                    const Text('联调票 · 不可入场',
+                        style: TextStyle(color: Colors.red)),
                   if (Api.demo)
                     const Text('体验票 · 不可入场',
                         style: TextStyle(color: Colors.red)),
@@ -276,12 +332,18 @@ class _MyTicketsPageState extends State<MyTicketsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: Text(Api.demo ? '体验票夹' : '我的电子票'), actions: [
-        IconButton(
-            onPressed: refresh,
-            icon: const Icon(Icons.refresh),
-            tooltip: '刷新票夹')
-      ]),
+      appBar: AppBar(
+          title: Text(Api.demo
+              ? '体验票夹'
+              : Api.practice
+                  ? '联调票夹'
+                  : '我的电子票'),
+          actions: [
+            IconButton(
+                onPressed: refresh,
+                icon: const Icon(Icons.refresh),
+                tooltip: '刷新票夹')
+          ]),
       body: RefreshIndicator(
           onRefresh: refresh,
           child: FutureBuilder<List<RowData>>(
@@ -340,12 +402,25 @@ class _MyTicketsPageState extends State<MyTicketsPage> {
           Padding(
               padding: const EdgeInsets.all(16),
               child: Column(children: [
+                if (Api.practice)
+                  const Text('联调票 · 仅限电脑测试',
+                      style: TextStyle(
+                          color: Color(0xffa44737),
+                          fontWeight: FontWeight.w700)),
                 if (Api.demo)
                   const Text('体验票 · 不可入场',
                       style: TextStyle(
                           color: Color(0xffa44737),
                           fontWeight: FontWeight.w700)),
                 if (valid) ...[
+                  if (Api.practice)
+                    TextButton.icon(
+                        icon: const Icon(Icons.copy, size: 16),
+                        label: const Text('复制联调票码'),
+                        onPressed: () async {
+                          await Clipboard.setData(ClipboardData(text: code));
+                          if (mounted) notice(context, '票码已复制，可在电脑订单管理中核销');
+                        }),
                   InkWell(
                       onTap: () => enlarge(t, code),
                       child: QrImageView(

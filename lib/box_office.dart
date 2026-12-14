@@ -108,9 +108,11 @@ class _EventDetailPageState extends State<EventDetailPage> {
         '',
         Api.demo
             ? '本机体验，无需付款。体验票不能用于入场。'
-            : cents == 0
-                ? '免费票确认后将直接出票。'
-                : '提交后保留 15 分钟，超时将释放库存。'
+            : Api.practice
+                ? '订单会同步至电脑，测试不扣款，联调票不能入场。'
+                : cents == 0
+                    ? '免费票确认后将直接出票。'
+                    : '提交后保留 15 分钟，超时将释放库存。'
       ].join('\n');
       if (await confirm(context, '确认购票信息', details, '确认订单') != true || !mounted)
         return;
@@ -151,12 +153,14 @@ class _EventDetailPageState extends State<EventDetailPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: Text(Api.demo ? '演出详情 · 体验' : '演出详情'), actions: [
-        IconButton(
-            tooltip: '刷新余票',
-            onPressed: busy || loading ? null : load,
-            icon: const Icon(Icons.refresh))
-      ]),
+      appBar: AppBar(
+          title: Text(Api.testMode ? '演出详情 · ${Api.badge}' : '演出详情'),
+          actions: [
+            IconButton(
+                tooltip: '刷新余票',
+                onPressed: busy || loading ? null : load,
+                icon: const Icon(Icons.refresh))
+          ]),
       bottomNavigationBar: Material(
           color: Colors.white,
           child: SafeArea(
@@ -222,7 +226,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
               const SizedBox(height: 18),
               if (bySeat) seatMap() else tierList(),
               const SizedBox(height: 16),
-              Text(Api.demo ? '示例场次与座位仅供体验。' : '每单限购 8 张，演出时间为北京时间。',
+              Text(Api.testMode ? '示例场次与座位仅供体验。' : '每单限购 8 张，演出时间为北京时间。',
                   style: muted)
             ]
           ]));

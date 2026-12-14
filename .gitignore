@@ -27,3 +27,4 @@ android/app/release/
 
 # Node
 node_modules/
+desktop/dist/

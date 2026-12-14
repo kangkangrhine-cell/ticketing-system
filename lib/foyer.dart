@@ -43,8 +43,8 @@ String money(num v) =>
 String textOf(dynamic v, [String fallback = '']) =>
     v == null || v.toString().trim().isEmpty ? fallback : v.toString();
 String orderStatusLabel(String status) => ({
-      'pending_payment': Api.demo ? '待体验出票' : '待支付',
-      'paid': Api.demo ? '已出体验票' : '已出票',
+      'pending_payment': Api.testMode ? '待测试出票' : '待支付',
+      'paid': Api.testMode ? '已出测试票' : '已出票',
       'cancelled': '已取消',
       'expired': '已过期',
       'refunding': '退款处理中',

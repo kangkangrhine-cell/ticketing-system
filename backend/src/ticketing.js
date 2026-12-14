@@ -90,7 +90,7 @@ router.post('/ticketing/orders', userAuth, asyncRoute(async(req,res)=>{
       await client.query('ROLLBACK');return res.status(409).json({error:'票价已变动，请重新选择'});
     }
     if(cents>9999999999){await client.query('ROLLBACK');return res.status(400).json({error:'订单金额超限'});}
-    const orderNo='RH'+Date.now().toString()+crypto.randomBytes(3).toString('hex').toUpperCase();
+    const orderNo=(db.isPractice?'LAB':'RH')+Date.now().toString()+crypto.randomBytes(3).toString('hex').toUpperCase();
     const order=await client.query(
       `INSERT INTO ticket_orders(order_no,user_id,event_id,total_amount,request_id,request_hash,expires_at)
        VALUES($1,$2,$3,$4,$5,$6,NOW()+INTERVAL '15 minutes') RETURNING id,order_no,status,total_amount,expires_at`,
@@ -112,6 +112,25 @@ router.post('/ticketing/orders', userAuth, asyncRoute(async(req,res)=>{
   } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
 }));
 
+
+// Only the standalone, embedded rehearsal database provides this adapter.
+// The regular PostgreSQL service never registers this route.
+if(db.isPractice===true)router.post('/ticketing/orders/:id/practice-issue',userAuth,asyncRoute(async(req,res)=>{
+ const c=await db.pool.connect();
+ try{
+   await c.query('BEGIN');
+   const r=await c.query("SELECT id,status,expires_at,order_no FROM ticket_orders WHERE id=$1 AND user_id=$2 FOR UPDATE",[req.params.id,req.user.userId]);
+   const order=r.rows[0];
+   if(!order||!order.order_no.startsWith('LAB')){await c.query('ROLLBACK');return res.status(404).json({error:'联调订单不存在'})}
+   if(order.status!=='paid'){
+     if(order.status!=='pending_payment'||new Date(order.expires_at)<=new Date()){
+       await c.query('ROLLBACK');return res.status(409).json({error:'该联调订单已取消或过期'});
+     }
+     await issueTickets(c,order);
+   }
+   await c.query('COMMIT');res.json({data:{status:'paid',simulation:true}});
+ }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+}));
 
 router.post('/ticketing/orders/:id/payments',userAuth,asyncRoute(async(req,res)=>{
   const provider=req.body?.provider;
@@ -170,7 +189,7 @@ router.get('/admin/ticketing/events/:id/ticket-types',adminAuth,asyncRoute(async
  res.json({data:r.rows});
 }));
 router.get('/admin/ticketing/events/:id/seats',adminAuth,asyncRoute(async(req,res)=>{
- const r=await db.query("SELECT id,section_name,row_label,seat_label,seat_code,price,status,hold_expires_at FROM event_seats WHERE event_id=$1 AND EXISTS(SELECT 1 FROM events WHERE id=$1 AND status='on_sale' AND starts_at>NOW()) ORDER BY section_name,row_label,seat_label",[req.params.id]);
+ const r=await db.query("SELECT id,section_name,row_label,seat_label,seat_code,price,status,hold_expires_at FROM event_seats WHERE event_id=$1 ORDER BY section_name,row_label,seat_label",[req.params.id]);
  res.json({data:r.rows});
 }));
 
@@ -187,8 +206,16 @@ router.post('/admin/ticketing/events/:id/seats',adminAuth,asyncRoute(async(req,r
  const client=await db.pool.connect();
  try{
    await client.query('BEGIN');
-   const ev=await client.query('SELECT id FROM events WHERE id=$1',[req.params.id]);
+   const ev=await client.query('SELECT id FROM events WHERE id=$1 FOR UPDATE',[req.params.id]);
    if(!ev.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'演出不存在'});}
+   const existing=await client.query('SELECT section_name,row_label,seat_label FROM event_seats WHERE event_id=$1',[req.params.id]);
+   const seatKey=(z,r,n)=>JSON.stringify([z,r,n].map(v=>v.trim().normalize('NFKC').replace(/^0+(?=[0-9])/,'').toLowerCase()));
+   const assigned=new Set(existing.rows.map(x=>seatKey(x.section_name,x.row_label,x.seat_label)));
+   for(const x of seats){
+     const identity=seatKey(x.sectionName,x.rowLabel,x.seatLabel);
+     if(assigned.has(identity)){await client.query('ROLLBACK');return res.status(409).json({error:'区域、排号和座号重复，请检查 '+x.seatCode})}
+     assigned.add(identity);
+   }
    for(const x of seats)await client.query(
      'INSERT INTO event_seats(event_id,section_name,row_label,seat_label,seat_code,price) VALUES($1,$2,$3,$4,$5,$6)',
      [req.params.id,x.sectionName.trim(),x.rowLabel.trim(),x.seatLabel.trim(),x.seatCode.trim(),Number(x.price)]);
@@ -199,8 +226,8 @@ router.post('/admin/ticketing/events/:id/seats',adminAuth,asyncRoute(async(req,r
 router.put('/admin/course-bookings/:id/status',adminAuth,asyncRoute(async(req,res)=>{
  const {status}=req.body||{};
  if(!['pending','contacted','cancelled'].includes(status))return res.status(400).json({error:'预约状态不正确'});
- const r=await db.query('UPDATE course_bookings SET status=$1 WHERE id=$2 RETURNING id,status',[status,req.params.id]);
- if(!r.rowCount)return res.status(404).json({error:'预约记录不存在'});
+ const r=await db.query("UPDATE course_bookings SET status=$1 WHERE id=$2 AND status<>'cancelled' RETURNING id,status",[status,req.params.id]);
+ if(!r.rowCount)return res.status(409).json({error:'预约已取消或不存在，请刷新列表'});
  res.json({data:r.rows[0]});
 }));
 router.put('/admin/ticketing/seats/:id/status',adminAuth,asyncRoute(async(req,res)=>{
@@ -209,7 +236,7 @@ router.put('/admin/ticketing/seats/:id/status',adminAuth,asyncRoute(async(req,re
  if(!r.rowCount)return res.status(409).json({error:'座位不存在或已被锁定/售出'}); res.json({data:r.rows[0]});
 }));
 router.get('/admin/ticketing/orders',adminAuth,asyncRoute(async(req,res)=>{
- const r=await db.query("SELECT o.id,o.order_no,o.status,o.total_amount,o.created_at,o.expires_at,u.phone,e.title AS event_title FROM ticket_orders o JOIN app_users u ON u.id=o.user_id JOIN events e ON e.id=o.event_id ORDER BY o.created_at DESC LIMIT 500");
+ const r=await db.query("SELECT o.id,o.order_no,o.status,o.total_amount,o.created_at,o.expires_at,o.event_id,u.phone,u.display_name,e.title AS event_title,e.starts_at,(SELECT string_agg(i.item_name||' × '||i.quantity, '、' ORDER BY i.id) FROM ticket_order_items i WHERE i.order_id=o.id) AS items FROM ticket_orders o JOIN app_users u ON u.id=o.user_id JOIN events e ON e.id=o.event_id ORDER BY o.created_at DESC LIMIT 500");
  res.json({data:r.rows});
 }));
 router.post('/admin/ticketing/events/:id/ticket-types',adminAuth,asyncRoute(async(req,res)=>{
@@ -308,7 +335,7 @@ async function issueTickets(client,o){
         const seat=await client.query("UPDATE event_seats SET status='sold',hold_order_id=NULL,hold_expires_at=NULL WHERE id=$1 AND hold_order_id=$2 AND status='held' RETURNING id",[item.seat_id,o.id]);
         if(!seat.rowCount)throw new Error('座位锁定状态异常，需人工核查');
       }
-      for(let n=0;n<item.quantity;n++)await client.query('INSERT INTO issued_tickets(order_item_id,ticket_code) VALUES($1,$2)',[item.id,crypto.randomBytes(18).toString('hex').toUpperCase()]);
+      for(let n=0;n<item.quantity;n++)await client.query('INSERT INTO issued_tickets(order_item_id,ticket_code) VALUES($1,$2)',[item.id,(db.isPractice?'LAB-':'')+crypto.randomBytes(18).toString('hex').toUpperCase()]);
     }
     await client.query("UPDATE ticket_orders SET status='paid',paid_at=NOW(),updated_at=NOW() WHERE id=$1",[o.id]);
 }
@@ -371,7 +398,7 @@ router.get('/admin/ticketing/tickets',adminAuth,asyncRoute(async(req,res)=>{
 router.post('/admin/ticketing/tickets/:code/checkin',adminAuth,asyncRoute(async(req,res)=>{
   const code=req.params.code.toUpperCase();
   const eventId=req.body?.eventId??null;
-  if(!/^[0-9A-F]{36}$/.test(code)||(eventId!==null&&!idOk(eventId)))return res.status(400).json({error:'请出示正式电子票，体验票不能入场'});
+  if(!(db.isPractice?/^LAB-[0-9A-F]{36}$/:/^[0-9A-F]{36}$/).test(code)||(db.isPractice&&eventId===null)||(eventId!==null&&!idOk(eventId)))return res.status(400).json({error:db.isPractice?'请选择场次并使用本台电脑签发的联调票':'请出示正式电子票，体验票不能入场'});
   const r=await db.query(`
     UPDATE issued_tickets t SET status='used', used_at=NOW()
     FROM ticket_order_items i JOIN ticket_orders o ON i.order_id=o.id JOIN events e ON o.event_id=e.id

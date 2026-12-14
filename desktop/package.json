@@ -1,0 +1,16 @@
+{
+  "name": "rhine-local-stage",
+  "private": true,
+  "version": "0.4.0",
+  "scripts": {
+    "build": "node build.cjs",
+    "start": "node dist/stage.cjs",
+    "test": "node --test check.test.cjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

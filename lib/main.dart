@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +14,7 @@ part 'connection.dart';
 part 'foyer.dart';
 part 'box_office.dart';
 part 'wallet.dart';
+part 'pairing.dart';
 
 void main() => runApp(const RhineApp());
 
@@ -285,13 +287,13 @@ class BrandHeader extends StatelessWidget {
                           letterSpacing: 2,
                           color: Colors.black54)),
                 ])),
-            if (Api.demo)
+            if (Api.testMode)
               TextButton(
                   onPressed: () => Navigator.push(context,
                       MaterialPageRoute(builder: (_) => const SettingsPage())),
-                  child: const Text('本机体验',
-                      style:
-                          TextStyle(color: Color(0xff896536), fontSize: 12))),
+                  child: Text(Api.badge,
+                      style: const TextStyle(
+                          color: Color(0xff896536), fontSize: 12))),
             IconButton(
                 tooltip: '我的电子票',
                 onPressed: () => openPage(context, const MyTicketsPage()),
@@ -579,11 +581,13 @@ class _CourseBookingPageState extends State<CourseBookingPage> {
       if (!mounted) return;
       await showDialog(
           context: context,
-          builder: (c) =>
-              AlertDialog(
-                  title: Text(Api.demo ? '已保存体验预约' : '预约已提交'),
-                  content:
-                      Text(Api.demo ? '记录仅保存在本机，未向剧院提交。' : '可在「我的课程预约」中查看进度。'),
+          builder: (c) => AlertDialog(
+                  title: Text(Api.demo
+                      ? '已保存体验预约'
+                      : Api.practice
+                          ? '已同步至联调后台'
+                          : '预约已提交'),
+                  content: Text(Api.demo ? '记录仅保存在本机，未向剧院提交。' : '可在「我的课程预约」中查看进度。'),
                   actions: [
                     FilledButton(
                         onPressed: () => Navigator.pop(c),
@@ -612,7 +616,7 @@ class _CourseBookingPageState extends State<CourseBookingPage> {
         const SizedBox(height: 12),
         Text(textOf(widget.course['price_label']),
             style: const TextStyle(color: navy, fontWeight: FontWeight.w600)),
-        if (Api.demo) const Text('本机体验，请使用示例姓名和号码。', style: muted),
+        if (Api.testMode) Text('${Api.badge}，请使用示例姓名和号码。', style: muted),
         const SizedBox(height: 22),
         TextField(
             controller: name,
@@ -747,6 +751,12 @@ class _ProfilePageState extends State<ProfilePage> {
                     icon: const Icon(Icons.logout, color: Colors.white)),
             ])),
         const SizedBox(height: 18),
+        menu(
+            context,
+            Icons.devices_rounded,
+            '连接电脑',
+            Api.practice ? '已连接联调后台 · 点击可更换会员' : '用电脑网页配对码登录测试会员',
+            () => openPairing(context)),
         if (Api.customerToken != null)
           menu(context, Icons.badge_outlined, '个人资料', '编辑会员姓名', edit),
         menu(context, Icons.confirmation_number_outlined, '我的演出订单', '查看购票记录',
@@ -1103,98 +1113,111 @@ class _PhoneLoginPageState extends State<PhoneLoginPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Api.demo
-      ? Scaffold(
-          appBar: AppBar(title: const Text('本机体验')),
-          body: ListView(padding: const EdgeInsets.all(24), children: [
-            const SizedBox(height: 30),
-            const Icon(Icons.local_activity_outlined, size: 58, color: gold),
-            const SizedBox(height: 24),
-            const Text('使用体验会员继续', style: heading),
-            const SizedBox(height: 14),
-            const Text('演出、座位和课程均为示例。体验记录只保存在本机，无需接收短信，不会扣款。体验票无法入场。',
-                style: muted),
-            const SizedBox(height: 24),
-            FilledButton(
-                onPressed: verifying
-                    ? null
-                    : () async {
-                        setState(() => verifying = true);
-                        await Api.saveCustomerSession(
-                            Rehearsal.session, Rehearsal.phone);
-                        if (context.mounted) Navigator.pop(context, true);
-                      },
-                child: const Text('使用体验会员')),
-            TextButton(
-                onPressed: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const SettingsPage())),
-                child: const Text('连接剧院后台'))
-          ]))
-      : Scaffold(
-          backgroundColor: paper,
-          appBar: AppBar(title: const Text('手机号登录')),
-          body: ListView(padding: const EdgeInsets.all(24), children: [
-            const SizedBox(height: 28),
-            Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                    color: navy, borderRadius: BorderRadius.circular(20)),
-                child: const Icon(Icons.music_note, color: gold, size: 38)),
-            const SizedBox(height: 22),
-            const Text('欢迎来到莱茵艺术厅',
-                style: TextStyle(
-                    fontSize: 24, fontWeight: FontWeight.bold, color: navy)),
-            const SizedBox(height: 8),
-            const Text('使用手机号登录，管理您的演出订单与电子票。',
-                style: TextStyle(color: Colors.black54)),
-            const SizedBox(height: 28),
-            TextField(
-                controller: phone,
-                keyboardType: TextInputType.phone,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.telephoneNumber],
-                maxLength: 11,
-                decoration: const InputDecoration(
-                    labelText: '中国大陆手机号',
-                    prefixText: '+86  ',
-                    border: OutlineInputBorder())),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                  child: TextField(
-                      controller: code,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const [AutofillHints.oneTimeCode],
-                      maxLength: 6,
-                      decoration: const InputDecoration(
-                          labelText: '短信验证码', border: OutlineInputBorder()))),
-              const SizedBox(width: 8),
-              OutlinedButton(
-                  onPressed: sending || resendSeconds > 0 ? null : sendCode,
-                  child: Text(sending
-                      ? '发送中…'
-                      : resendSeconds > 0
-                          ? '${resendSeconds}s 后重试'
-                          : '获取验证码'))
-            ]),
-            const SizedBox(height: 8),
-            Text(hint,
-                style: const TextStyle(color: Colors.black54, fontSize: 12)),
-            const SizedBox(height: 20),
-            FilledButton(
-                onPressed: verifying ? null : verify,
-                style: FilledButton.styleFrom(
-                    backgroundColor: navy,
-                    foregroundColor: gold,
-                    padding: const EdgeInsets.all(16)),
-                child: Text(verifying ? '登录中…' : '登录 / 注册')),
-            const SizedBox(height: 14),
-            const Text('手机号用于身份验证和订单关联。请勿将验证码告知他人。',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: Colors.black45)),
-          ]));
+  Widget build(BuildContext context) => Api.practice
+      ? const PairingPage()
+      : Api.demo
+          ? Scaffold(
+              appBar: AppBar(title: const Text('本机体验')),
+              body: ListView(padding: const EdgeInsets.all(24), children: [
+                const SizedBox(height: 30),
+                const Icon(Icons.local_activity_outlined,
+                    size: 58, color: gold),
+                const SizedBox(height: 24),
+                const Text('使用体验会员继续', style: heading),
+                const SizedBox(height: 14),
+                const Text('演出、座位和课程均为示例。体验记录只保存在本机，无需接收短信，不会扣款。体验票无法入场。',
+                    style: muted),
+                const SizedBox(height: 24),
+                FilledButton(
+                    onPressed: verifying
+                        ? null
+                        : () async {
+                            setState(() => verifying = true);
+                            await Api.saveCustomerSession(
+                                Rehearsal.session, Rehearsal.phone);
+                            if (context.mounted) Navigator.pop(context, true);
+                          },
+                    child: const Text('使用体验会员')),
+                OutlinedButton.icon(
+                    onPressed: () => openPairing(context),
+                    icon: const Icon(Icons.devices_rounded),
+                    label: const Text('连接电脑联调')),
+                TextButton(
+                    onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const SettingsPage())),
+                    child: const Text('连接剧院后台'))
+              ]))
+          : Scaffold(
+              backgroundColor: paper,
+              appBar: AppBar(title: const Text('手机号登录')),
+              body: ListView(padding: const EdgeInsets.all(24), children: [
+                const SizedBox(height: 28),
+                Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                        color: navy, borderRadius: BorderRadius.circular(20)),
+                    child: const Icon(Icons.music_note, color: gold, size: 38)),
+                const SizedBox(height: 22),
+                const Text('欢迎来到莱茵艺术厅',
+                    style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: navy)),
+                const SizedBox(height: 8),
+                const Text('使用手机号登录，管理您的演出订单与电子票。',
+                    style: TextStyle(color: Colors.black54)),
+                const SizedBox(height: 28),
+                TextField(
+                    controller: phone,
+                    keyboardType: TextInputType.phone,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.telephoneNumber],
+                    maxLength: 11,
+                    decoration: const InputDecoration(
+                        labelText: '中国大陆手机号',
+                        prefixText: '+86  ',
+                        border: OutlineInputBorder())),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                      child: TextField(
+                          controller: code,
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.done,
+                          autofillHints: const [AutofillHints.oneTimeCode],
+                          maxLength: 6,
+                          decoration: const InputDecoration(
+                              labelText: '短信验证码',
+                              border: OutlineInputBorder()))),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                      onPressed: sending || resendSeconds > 0 ? null : sendCode,
+                      child: Text(sending
+                          ? '发送中…'
+                          : resendSeconds > 0
+                              ? '${resendSeconds}s 后重试'
+                              : '获取验证码'))
+                ]),
+                const SizedBox(height: 8),
+                Text(hint,
+                    style:
+                        const TextStyle(color: Colors.black54, fontSize: 12)),
+                const SizedBox(height: 20),
+                FilledButton(
+                    onPressed: verifying ? null : verify,
+                    style: FilledButton.styleFrom(
+                        backgroundColor: navy,
+                        foregroundColor: gold,
+                        padding: const EdgeInsets.all(16)),
+                    child: Text(verifying ? '登录中…' : '登录 / 注册')),
+                const SizedBox(height: 14),
+                const Text('手机号用于身份验证和订单关联。请勿将验证码告知他人。',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, color: Colors.black45)),
+              ]));
 }
 
 class MyOrdersPage extends StatefulWidget {
@@ -1343,8 +1366,8 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
                                                       if (mounted)
                                                         await refresh();
                                                     },
-                                                    child: Text(Api.demo
-                                                        ? '体验出票'
+                                                    child: Text(Api.testMode
+                                                        ? '查看出票'
                                                         : '继续支付'))
                                               ])
                                       ]))));
@@ -1491,7 +1514,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                                                 textOf(o['total_amount']))));
                                 if (mounted) await refresh();
                               },
-                              child: Text(Api.demo ? '体验出票' : '继续支付'))),
+                              child: Text(Api.testMode ? '查看出票' : '继续支付'))),
                   ]));
             }),
       );

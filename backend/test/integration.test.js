@@ -65,6 +65,14 @@ test('Rhine ticket office on an isolated PostgreSQL schema', {skip:!process.env.
     other=jwt.sign({role:'customer',userId:u.id},process.env.JWT_SECRET);
     assert.equal((await call('/me',user,{displayName:'测试会员'},'PATCH')).data.display_name,'测试会员');
   });
+  await t.test('venue rejects rehearsal login, ticket issue and check-in', async()=>{
+    assert.equal((await call('/health')).mode,'venue');
+    assert.equal((await call('/auth/pair',null,{code:'00000000'})).status,404);
+    assert.equal((await call('/admin/pair',admin,{member:1})).status,404);
+    assert.equal((await call(orders+'/1/practice-issue',user,{})).status,404);
+    assert.equal((await call('/admin/ticketing/tickets/LAB-'+'A'.repeat(36)+'/checkin',admin,{eventId:1})).status,400);
+    assert.equal((await call('/admin/overview',user)).status,403);
+  });
   await t.test('admin inventory and event publication',async()=>{
     const e=await call('/admin/events',admin,{title:'测试演出',startsAt:new Date(Date.now()+86400000).toISOString(),basePrice:0,status:'on_sale'});
     assert.equal(e.status,201);eventId=e.data.id;
@@ -140,6 +148,7 @@ test('Rhine ticket office on an isolated PostgreSQL schema', {skip:!process.env.
     const route='/course-bookings/'+b.data.id+'/cancel';
     assert.equal((await call(route,other,{})).status,409);
     assert.equal((await call(route,user,{})).data.status,'cancelled');
+    assert.equal((await call('/admin/course-bookings/'+b.data.id+'/status',admin,{status:'contacted'},'PUT')).status,409);
     assert.equal((await call('/course-bookings',user)).data[0].status,'cancelled');
   });
 });
