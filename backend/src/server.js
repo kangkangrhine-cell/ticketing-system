@@ -7,6 +7,8 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('./db');
 const { requireAdmin } = require('./auth');
+const ticketingRoutes = require('./ticketing');
+const { startOrderExpiryWorker } = require('./order-expiry-worker');
 
 const app = express();
 const port = Number(process.env.PORT || 4000);
@@ -16,12 +18,16 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 
 const allowedOrigins = (process.env.CORS_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
 app.use(helmet());
+app.use('/api',(_req,res,next)=>{res.set('Cache-Control','no-store');next()});
 app.use(cors({ origin(origin, callback) {
-  if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) return callback(null, true);
+  if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
   return callback(new Error('Origin not allowed by CORS'));
 } }));
-app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: false, limit: '1mb', verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
+app.use(express.json({ limit: '1mb', verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
 app.use('/api/admin/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false }));
+app.use('/api/auth/sms/verify', rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:true,legacyHeaders:false}));
+app.use('/api/auth/sms/send', rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false }));
 
 const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const statuses = ['draft', 'preparing', 'on_sale', 'sold_out', 'ended'];
@@ -32,7 +38,7 @@ const optionalText = (v, max = 5000) => v == null || (typeof v === 'string' && v
 
 app.get('/api/health', asyncRoute(async (_req, res) => {
   await db.query('SELECT 1');
-  res.json({ ok: true, service: 'rhine-arts-hall-api', database: 'connected' });
+  res.json({ ok: true, service: 'rhine-arts-hall-api', database: 'connected', mode: db.isPractice?'practice':'venue' });
 }));
 
 app.post('/api/admin/login', asyncRoute(async (req, res) => {
@@ -66,17 +72,26 @@ app.get('/api/courses', asyncRoute(async (_req, res) => {
   const result = await db.query(`SELECT id,title,category,description,price_label,status FROM courses WHERE status='enrolling' ORDER BY created_at DESC`);
   res.json({ data: result.rows });
 }));
-app.post('/api/courses/:id/bookings', asyncRoute(async (req, res) => {
-  const { contactName, phone, note = '' } = req.body || {};
-  if (!text(contactName, 100) || !text(phone, 30) || !optionalText(note, 1000)) return res.status(400).json({ error: '请填写有效的姓名、手机号和备注' });
-  const course = await db.query(`SELECT id FROM courses WHERE id=$1 AND status='enrolling'`, [req.params.id]);
-  if (!course.rowCount) return res.status(404).json({ error: '课程不存在或暂未开放预约' });
-  const result = await db.query(`INSERT INTO course_bookings(course_id,contact_name,phone,note) VALUES($1,$2,$3,$4) RETURNING id,status,created_at`,
-    [req.params.id, contactName.trim(), phone.trim(), note]);
-  res.status(201).json({ data: result.rows[0] });
-}));
+app.use('/api', ticketingRoutes);
 
 app.use('/api/admin', requireAdmin);
+app.get('/api/admin/overview',asyncRoute(async(_req,res)=>{
+ const totals=await db.query(`SELECT
+   (SELECT COUNT(*) FROM events WHERE status='on_sale' AND starts_at>NOW()) as shows,
+   (SELECT COUNT(*) FROM ticket_orders WHERE status='pending_payment' AND expires_at>NOW()) AS waiting,
+   (SELECT COUNT(*) FROM course_bookings WHERE status='pending') AS bookings,
+   (SELECT COUNT(*) FROM issued_tickets WHERE status<>'void') AS issued,
+   (SELECT COUNT(*) FROM issued_tickets WHERE status='used') AS admitted,
+   (SELECT COALESCE(SUM(total_amount),0) FROM ticket_orders WHERE status='paid') AS total`);
+ const events=await db.query(`SELECT e.id,e.title,e.starts_at,e.venue,e.status,
+   COUNT(t.id) FILTER(WHERE t.status='used') AS used,
+   COUNT(t.id) FILTER(WHERE t.status IN ('valid','used')) AS issued
+   FROM events e LEFT JOIN ticket_orders o ON o.event_id=e.id LEFT JOIN ticket_order_items i ON i.order_id=o.id
+   LEFT JOIN issued_tickets t ON t.order_item_id=i.id
+   WHERE e.status IN ('on_sale','sold_out') AND e.starts_at>=NOW()-interval '12 hours'
+   GROUP BY e.id ORDER BY e.starts_at LIMIT 12`);
+ res.json({data:{...totals.rows[0],events:events.rows}});
+}));
 app.get('/api/admin/events', asyncRoute(async (_req, res) => {
   const result = await db.query('SELECT * FROM events ORDER BY starts_at DESC');
   res.json({ data: result.rows });
@@ -143,8 +158,12 @@ app.get('/api/admin/course-bookings', asyncRoute(async (_req, res) => {
 
 app.use((req, res) => res.status(404).json({ error: '接口不存在' }));
 app.use((err, _req, res, _next) => {
-  console.error(err);
+  if(err.code==='23505')return res.status(409).json({error:'记录已存在，请检查名称或编号'});
+  if(err.code==='23503')return res.status(409).json({error:'已有订单或预约关联，请下架或关闭'});
+  if(['22001','22P02','23514','22003'].includes(err.code)||err.type==='entity.parse.failed')return res.status(400).json({error:'数据格式有误，请检查输入'});
+  console.error('API request failed:',err.code||err.name);
   res.status(500).json({ error: '服务器内部错误' });
 });
 
-app.listen(port, () => console.log(`Rhine Arts Hall API listening on :${port}`));
+module.exports=app;
+if(require.main===module)app.listen(port, () => { console.log(`Rhine Arts Hall API listening on :${port}`); startOrderExpiryWorker(); });

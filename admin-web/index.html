@@ -2,50 +2,421 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>莱茵艺术厅管理后台</title>
 <style>
 :root{--n:#14263d;--n2:#233e5b;--g:#c6a46a;--bg:#f3f5f8;--line:#e6ebf0;--muted:#7e8a98;--red:#b64a4a;--green:#267d58}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:14px Arial,"Microsoft YaHei",sans-serif;color:#253244}button,input,select,textarea{font:inherit}button{cursor:pointer}.shell{display:flex;min-height:100vh}.side{width:232px;background:var(--n);color:#fff;padding:23px 14px;flex-shrink:0}.brand{font-size:17px;font-weight:700;padding:8px 10px 30px}.brand small{display:block;color:#aab8c8;font-size:9px;letter-spacing:2px;margin-top:5px}.nav-label{font-size:11px;color:#8295a9;padding:8px 12px}.nav button{width:100%;display:block;text-align:left;padding:12px;border:0;border-radius:8px;background:none;color:#c8d2dc;margin:3px 0}.nav button.active,.nav button:hover{background:#29435f;color:#fff}.main{flex:1;min-width:0}.top{height:66px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px}.content{padding:27px;max-width:1450px;margin:auto}.head{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:22px}h1{font-size:24px;color:var(--n);margin:0 0 5px}.sub{color:var(--muted);margin:0}.btn{border:0;border-radius:8px;background:var(--n);color:#fff;padding:10px 15px;font-weight:600}.btn:hover{background:var(--n2)}.btn.alt{background:#edf1f5;color:var(--n)}.btn.red{background:#fff0f0;color:var(--red)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}.stat,.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}.stat small{color:var(--muted)}.stat strong{display:block;font-size:28px;color:var(--n);margin:8px 0}.panel{margin-bottom:18px}.panel h3{margin:0 0 15px;color:var(--n)}.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px}.toolbar input,.toolbar select,input,select,textarea{border:1px solid #dce3ea;border-radius:8px;padding:10px;background:white;min-width:0}.toolbar input{min-width:220px}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:12px;border-bottom:1px solid var(--line)}th{font-size:12px;color:#82909e;background:#fafbfd}td{font-size:13px}.tag{font-size:11px;border-radius:20px;padding:4px 9px;background:#e8f5ed;color:var(--green)}.tag.gray{background:#f0f2f4;color:#75818d}.tag.amber{background:#fff4df;color:#98702d}.act{border:0;background:none;color:#315d88;margin-right:8px}.act.del{color:var(--red)}.modal{display:none;position:fixed;inset:0;background:#0d1a2ab3;align-items:center;justify-content:center;padding:18px;z-index:5}.modal.show{display:flex}.box{background:#fff;border-radius:15px;padding:23px;width:min(670px,100%);max-height:92vh;overflow:auto}.box h2{margin:0 0 18px;color:var(--n)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:flex;flex-direction:column;gap:6px;margin-bottom:7px}.field label{font-size:12px;color:#657384;font-weight:600}.field.full{grid-column:1/-1}textarea{min-height:90px;resize:vertical}.actions{display:flex;justify-content:flex-end;gap:9px;margin-top:17px}.note{background:#fff6e7;color:#89672e;border-radius:8px;padding:12px;font-size:12px;margin-bottom:15px}.empty{padding:34px;text-align:center;color:var(--muted)}.course-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}.course{border:1px solid var(--line);border-radius:10px;padding:15px}.course h3{color:var(--n);margin:9px 0}.course p{color:var(--muted);min-height:38px}.toast{display:none;position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#14263d;color:white;padding:11px 18px;border-radius:8px;z-index:9}.toast.show{display:block}.login-wrap{position:fixed;inset:0;background:linear-gradient(130deg,#101f33,#304c68);display:flex;align-items:center;justify-content:center;padding:20px;z-index:10}.login{width:min(420px,100%);background:#fff;border-radius:16px;padding:30px}.login h2{color:var(--n);margin:0 0 6px}.login p{color:var(--muted);margin:0 0 22px}.login .field{margin-bottom:13px}.login .btn{width:100%;margin-top:8px}.hidden{display:none!important}.muted{color:var(--muted);font-size:12px}.right{display:flex;align-items:center;gap:12px}@media(max-width:850px){.side{width:66px;padding:14px 7px}.brand{font-size:0;padding:10px}.brand small,.nav-label,.nav button span{display:none}.nav button{text-align:center}.stats{grid-template-columns:repeat(2,1fr)}.content{padding:17px}}@media(max-width:560px){.grid,.course-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.head{align-items:flex-start;flex-direction:column}.top{padding:0 14px}.content{padding:13px}}
+#gateEvent,#ticketCode{max-width:100%}#ticketCode{min-width:min(310px,100%)}
+@media(max-width:640px){.toolbar{flex-wrap:wrap}.toolbar select,.toolbar input{max-width:100%}.content{padding:12px}.panel{padding:14px}.head{flex-wrap:wrap}.top{padding:0 12px}.top .muted{display:none}}
+:root{--n:#102742;--n2:#214269;--g:#edcd93;--bg:#f4f6f9;--muted:#607185;--line:#e3e8ee}
+body{font-family:"Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.1px}
+button{transition:background .18s,color .18s,box-shadow .18s}button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #b79358;outline-offset:2px}
+.side{width:218px;background:linear-gradient(170deg,#112942,#091c30);padding:24px 16px;position:sticky;height:100vh;top:0}
+.brand{display:flex;align-items:center;gap:11px;padding:2px 5px 36px;font-weight:600;letter-spacing:1.6px}
+.brand small{font-weight:400;letter-spacing:1.7px;color:#aab9cc}
+.logo{width:38px;height:38px;border:1px solid #e6c37c87;border-radius:20px 20px 10px 10px;display:grid;place-items:center;color:var(--g);flex-shrink:0}
+.nav-label{color:#899eb3;letter-spacing:1.4px;margin-bottom:8px}
+.nav button{display:flex;align-items:center;gap:14px;color:#c6d0db;padding:14px 16px;font-size:14px;margin:6px 0}
+.nav button.active{color:#f4d9a2;background:#ffffff16;box-shadow:inset 3px 0 #e3bd7c}
+.top{height:64px;color:var(--n);font-size:15px;padding:0 3.3%;border-color:var(--line)}
+.online{font-size:12px;color:#226348;background:#e6f5ed;padding:6px 10px;border-radius:20px}
+.online:before{content:"";display:inline-block;width:6px;height:6px;background:#2c8b61;margin-right:7px;border-radius:50%;vertical-align:2px}
+.content{padding:26px 3.3%;max-width:1460px}.head{margin-bottom:20px}.sub{font-size:13px;line-height:1.6}h1{font-size:25px}
+.panel,.stat,.course{border-radius:15px;border:1px solid var(--line);box-shadow:0 3px 10px #132c4403}
+.panel{padding:22px;min-width:0}.panelTitle{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}.panelTitle h3{margin:0}
+h3{color:var(--n);font-size:17px}.act{font-weight:600;color:#285986;margin:0;padding:6px}.act:hover{background:#f1f6fb;border-radius:6px}
+.btn{font-size:13px;line-height:1.6}.btn.alt{background:#edf1f6}.btn.alt:hover{background:#e2e8ef}.btn.gold{background:#f2d5a1;color:var(--n)}.btn.gold:hover{background:#ffe5b6}
+.stats{gap:16px;margin-bottom:18px}.stat{position:relative;text-align:left;padding:18px 20px;line-height:1.4}
+.stat:hover,.program:hover,.activity:hover{background:#f8fafc;box-shadow:0 4px 14px #1939530c}.stat small{font-size:13px}.stat strong{margin:5px 0 0;font-size:27px;font-weight:650;font-variant-numeric:tabular-nums}.stat em{color:var(--muted);font-size:12px;font-weight:400;font-style:normal}
+.stat i{display:grid;place-items:center;width:37px;height:37px;background:#eaf1f8;border-radius:12px;color:#315987;position:absolute;right:18px;top:calc(50% - 18px)}
+.stat:nth-child(2) i{background:#fbf2e2;color:#a7793b}.stat:nth-child(3) i{background:#e8f5ef;color:#2d755e}.stat:nth-child(4) i{background:#f3edf9;color:#765a95}
+.connect{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;position:relative;isolation:isolate;overflow:hidden;border-radius:18px;background:radial-gradient(ellipse at 62% 110%,#2f5275,#132e4f 52%,#112744);color:white;margin-bottom:18px;padding:24px 28px}
+.connect:before{content:"";position:absolute;inset:-7% -8% -28% 26%;background:repeating-radial-gradient(ellipse at 45% 140%,transparent 0 14px,#e0bc7626 15px,transparent 16px);z-index:-1;transform:rotate(-18deg);mask-image:linear-gradient(90deg,transparent,#000 22%,#000)}
+.eyebrow{color:#f1d39a;font-weight:600;display:flex;gap:9px;align-items:center;font-size:13px;letter-spacing:1px}
+.startText h2{margin:10px 0 8px;font-size:22px;letter-spacing:.6px}.startText p{line-height:1.75;margin:0 0 15px;color:#cedbe9;font-size:13px}
+.pairActions,.pairLabel{display:flex;gap:10px;flex-wrap:wrap}.pairLabel{justify-content:space-between;color:#ccdae6;font-size:13px;align-items:center}
+.connect select,.connect input{color:white;background:#193758;border-color:#ffffff4a;border-radius:9px;padding:10px 13px}.connect option{background:white;color:var(--n)}
+.connectionInfo{border-radius:13px;border:1px solid #ffffff30;padding:17px 20px;max-width:460px;width:100%;background:#06172d66;align-self:center;justify-self:end}
+.connectionInfo input,.connectionInfo select{margin-top:9px;width:100%;font-variant-numeric:tabular-nums}
+#pairCode{font-size:26px;font-variant-numeric:tabular-nums;color:#ffdfa6;letter-spacing:4px;font-weight:600;margin:12px 0 6px}
+#pairHelp{color:#cbdae8;font-size:12px;line-height:1.55}.copy{border:none;background:none;color:#ffe4b5;font-size:12px}
+.dash{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px}.program,.activity{display:flex;width:100%;gap:15px;padding:15px 0;align-items:center;text-align:left;color:var(--n);background:white;border:none;border-bottom:1px solid #edf0f4}.activity:last-child{border:none}
+.when{background:#f2f5f9;border-radius:10px;min-width:62px;text-align:center;font-size:16px;padding:8px 6px;font-weight:650}
+.show{flex:1;min-width:0}.show b{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}.when small,.show small,td small{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:5px}
+.ratio{font-size:12px;color:var(--muted);min-width:78px}.ratio span{display:block;margin-top:8px;height:4px;border-radius:4px;overflow:hidden;background:#e9edf2}.ratio i{display:block;height:100%;background:#ae8440}.sum{margin-top:16px;display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px}.sum b{font-size:15px;color:var(--n);margin-left:5px}
+.scroll{overflow:auto;max-height:62vh}th{position:sticky;top:0;background:#f2f5f8;z-index:1;color:#56687a}.ticketInfo{min-width:120px;max-width:280px;white-space:normal;overflow-wrap:anywhere}
+.toolbar input,.toolbar select{max-width:100%;min-width:0}.gate .toolbar input{flex:1}
+#gateResult{line-height:1.55;color:#52647a;font-size:14px;padding:12px 14px;border-radius:9px;background:#f1f5f9}
+.login .field[hidden]{display:none}.login{box-shadow:0 25px 65px #040e2855;padding:34px}.login p{line-height:1.7}.login h2{font-size:23px}
+@media(max-width:1120px){.side{width:186px;padding-inline:12px}.brand{font-size:15px;gap:7px}.brand small{letter-spacing:1px}.dash{grid-template-columns:1fr}.stat i{width:28px;height:28px;right:12px}.stat{padding:15px}.connect{padding:20px;gap:14px}}
+@media(max-width:910px){.side{width:70px}.nav button{padding:14px;justify-content:center}.nav button span,.brand div:not(.logo),.nav-label{display:none}.connect{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr 1fr}.connectionInfo{padding:14px}}
+@media(max-width:680px){.shell{display:block}.side{width:100%;position:static;height:auto;padding:5px 4px}.nav{display:flex}.nav button{flex:1;display:flex;flex-direction:column;gap:5px;padding:6px 1px;white-space:nowrap;width:auto;margin:0}.nav button span{display:block;font-size:10px}.brand{display:none}.nav button.active{box-shadow:inset 0 -2px #e3bd7c}.content{padding:14px}.top{height:52px;padding:0 14px}.top .muted{display:none}.panel{padding:16px}.stats{gap:10px}.connect{grid-template-columns:1fr;padding:18px}.connectionInfo{justify-self:stretch;max-width:none}.startText p br{display:none}.program{gap:8px}.head{flex-direction:row;align-items:center;flex-wrap:wrap}h1{font-size:21px}.btn{padding:9px 12px}.connect select,.toolbar select{max-width:100%}.ratio{min-width:70px}.show b{font-size:13px}.when{min-width:48px;font-size:14px}.stat strong{font-size:23px}.stat i{top:15px}#ticketCode{width:100%}.logo{display:none}}
 </style></head><body>
 <div id="loginWrap" class="login-wrap"><form class="login" id="loginForm"><div style="font-size:28px;color:#c6a46a">♫</div><h2>莱茵艺术厅</h2><p>剧院票务管理后台 · 管理员登录</p><div class="field"><label>管理员账号</label><input id="username" autocomplete="username" required placeholder="请输入管理员账号"></div><div class="field"><label>登录密码</label><input id="password" type="password" autocomplete="current-password" required placeholder="请输入密码"></div><div class="field"><label>后端 API 地址</label><input id="apiAddress" value="http://localhost:4000" placeholder="例如 https://api.your-domain.com"></div><div id="loginError" class="muted"></div><button class="btn" type="submit">登录管理后台</button><div class="muted" style="margin-top:14px">请先启动后端 API，并在 .env 中配置管理员账号和密码哈希。</div></form></div>
 <div class="shell hidden" id="shell"><aside class="side"><div class="brand">♫ 莱茵艺术厅<small>RHINE ARTS HALL</small></div><div class="nav-label">管理菜单</div><nav class="nav" id="nav"><button class="active" data-page="home">▦ <span>数据总览</span></button><button data-page="events">♫ <span>演出管理</span></button><button data-page="courses">♬ <span>课程管理</span></button><button data-page="bookings">▤ <span>课程预约</span></button><button data-page="orders">▣ <span>订单管理</span></button><button data-page="seats">▦ <span>座位与票档</span></button></nav></aside><main class="main"><header class="top">莱茵艺术厅　/　<b id="crumb">数据总览</b><div class="right"><span class="muted" id="apiState">API 未连接</span><button class="btn alt" id="logout">退出登录</button></div></header><div class="content" id="app"></div></main></div>
 <div class="modal" id="modal"><div class="box"><h2 id="modalTitle">编辑</h2><div id="modalBody"></div></div></div><div class="toast" id="toast"></div>
 <script>
+const lab=document.documentElement.dataset.lab==='yes';
+let page='home',revision=0,pairing=null,overview=null,syncing=false;
+const go=name=>document.querySelector('#nav [data-page="'+name+'"]').click();
+const localTime=t=>new Date(t).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+const fmt=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2});
+const glyph=(name)=>{
+ const symbols={
+ home:'M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z',
+ events:'M5 17V6l14-3v12 M5 17a3 2.6 0 1 1-3 0q1.5-1 3 0 M19 15a3 2.6 0 1 1-3 0q1.5-1 3 0 M5 10l14-3',
+ seats:'M6 12V6q0-3 3-3h6q3 0 3 3v6 M3 11h3v4h12v-4h3v8H3z M6 19v2M18 19v2',
+ courses:'M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1z M12 6v14',
+ bookings:'M4 5h16v16H4z M8 3v4M16 3v4M4 10h16 M9 15l2 2 4-4',
+ orders:'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4z M15 5v2m0 4v2m0 4v2',
+ devices:'M3 15V4h18v4M3 15h9 M9 15v4 M6 19h6 M15 10h6v11h-6z',
+ people:'M8 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 1 0 0 7 M2 20v-1a6 6 0 0 1 12 0v1 M16 4a3 3 0 0 1 0 6 M17 13q5 1 5 7',
+ checked:'M20 12a8 8 0 1 1-5-7 M9 11l3 3 9-10'
+ };
+ return `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${symbols[name]}"/></svg>`;
+};
+const statusNames={pending_payment:'待支付',paid:'已出票',cancelled:'已取消',expired:'已过期',refunding:'退款中',refunded:'已退款'};
+if(lab)statusNames.pending_payment='待测试出票';
+function renderBrand(){
+ $('nav').querySelectorAll('button').forEach(b=>{
+  const n=b.dataset.page;b.innerHTML=glyph(n)+'<span>'+labels[n]+'</span>';b.title=labels[n];b.setAttribute('aria-label',labels[n]);
+ });
+ document.querySelector('.brand').innerHTML=`<div class="logo">${glyph('events')}</div><div>莱茵艺术厅<small>RHINE ARTS HALL</small></div>`;
+ document.querySelector('.nav-label').textContent='工作台';
+ document.querySelector('.top').innerHTML=`<b id="crumb">数据总览</b><div class="right"><span class="online">${lab?'电脑联调 · 不收款':'票务后台'}</span><span class="muted" id="apiState"></span><button class="btn alt" id="logout">退出</button></div>`;
+ $('logout').onclick=logout;
+ if(lab){
+  $('apiAddress').closest('.field').hidden=true;
+  $('username').value='admin';
+  document.querySelector('.login p').textContent='电脑联调 · 使用启动窗口显示的密码登录';
+  document.querySelector('.login .muted:last-child').textContent='每次重新启动，管理员密码都会更新。';
+ }
+}
+function syncMark(msg){
+ if($('sync'))$('sync').textContent=msg||'更新于 '+new Date().toLocaleTimeString('zh-CN',{hour12:false});
+}
+async function render(p){
+ const version=++revision;page=p;stopScan();$('crumb').textContent=labels[p];
+ $('app').innerHTML='<div class="panel">正在读取…</div>';
+ try{
+  if(p==='home'){
+   await Promise.all([getOverview(),loadOrders(),...(lab?[fetchPair()]:[])]);
+  }else if(p==='events'||p==='seats')await loadEvents();
+  else if(p==='courses')await loadCourses();
+  else if(p==='bookings')await loadBookings();
+  else if(p==='orders')await Promise.all([loadOrders(),loadTickets(),loadEvents()]);
+  if(version!==revision||!token)return;
+  ({home,events,courses,bookings,orders,seats})[p]();syncMark();
+ }catch(e){
+  if(version===revision)$('app').innerHTML='<div class="panel"><h3>加载失败</h3><p>'+esc(e.message)+'</p><button class="btn" id="retry">重试</button></div>';
+  if($('retry'))$('retry').onclick=()=>render(page);
+ }
+}
+async function getOverview(){overview=(await api('/api/admin/overview')).data}
+async function fetchPair(){
+ const previous=pairing;
+ const data=await api('/api/admin/pair');
+ if(previous!==pairing)return;
+ if(pairing?.pending&&data.pending&&pairing.requestId===data.requestId)Object.assign(data,{code:pairing.code,expires:pairing.expires,member:pairing.member});
+ pairing=data;
+}
+function drawStats(){
+ const o=overview;
+ const list=[['events','正在售票',o.shows,'场','events'],['orders','已出票',o.issued,'张','orders'],['checked','已入场',o.admitted,'人','orders'],['bookings','待联系预约',o.bookings,'条','bookings']];
+ $('kpis').innerHTML=list.map(([icon,name,n,u,page])=>`<button class="stat" onclick="go('${page}')"><small>${name}</small><i>${glyph(icon)}</i><strong>${fmt(n)} <em>${u}</em></strong></button>`).join('');
+ $('lineup').innerHTML=o.events.map(e=>{
+   const progress=e.issued>0?Math.round(100*e.used/e.issued):0;
+   const d=dateParts(e.starts_at);
+   return `<button class="program" onclick="showOrders('${e.id}')"><span class="when">${d.date.slice(5).replace('-','.')}<small>${d.time}</small></span><span class="show"><b>${esc(e.title)}</b><small>${esc(e.venue)}</small></span><span class="ratio">${e.used} / ${e.issued} 已入场<span><i style="width:${progress}%"></i></span></span></button>`;
+ }).join('')||'<div class="empty">暂无近期场次</div>';
+ $('recent').innerHTML=cache.orders.slice(0,5).map(o=>`<button class="activity" onclick="openOrder('${o.id}')"><span class="show"><b>${esc(o.event_title)}</b><small>${localTime(o.created_at)} · ${esc(o.display_name||'尾号 '+o.phone.slice(-4))}</small></span>${statusTag(o.status)}</button>`).join('')||'<div class="empty">暂时没有订单<br>下单后会自动显示在这里</div>';
+ $('revenue').textContent='¥'+fmt(o.total);$('waiting').textContent=o.waiting;
+ syncMark();
+}
+function pairPanel(){
+ return `<section class="connect">
+ <div class="startText"><div class="eyebrow">${glyph('devices')} 手机与电脑联调</div>
+ <h2>连接莱茵艺术厅 APP</h2><p>手机打开「我的 → 连接电脑」，输入电脑地址和配对码。<br>雷电模拟器也可以直接粘贴配对信息。</p>
+ <div class="pairActions"><select aria-label="联调会员" id="pairMember"><option value="1">联调会员一</option><option value="2">联调会员二</option><option value="3">联调会员三</option></select><button class="btn gold" id="generate" onclick="generateCode()">生成配对码</button></div>
+ </div>
+ <div class="connectionInfo">
+ <div class="pairLabel"><span>电脑地址</span><button class="copy" id="copyPair" onclick="copyConnection()" disabled>复制配对信息</button></div>
+ <select id="addresses" aria-label="电脑地址">${pairing.addresses.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('')}<option value="">手动填写局域网 IP</option></select>
+ <input id="manualIP" aria-label="手动填写局域网 IP" placeholder="电脑的 IPv4 地址" hidden>
+ <div id="pairCode">— — — — — — — —</div><small id="pairHelp"></small></div>
+ </section>`;
+}
+function showIP(){ $('manualIP').hidden=!!$('addresses').value;drawPair() }
+function address(){
+ if($('addresses').value)return $('addresses').value;
+ const ip=$('manualIP').value.trim();
+ return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)&&ip.split('.').length===4&&ip.split('.').every(n=>/^\d+$/.test(n)&&Number(n)<256)?'http://'+ip+':4180':'';
+}
+async function generateCode(){
+ const button=$('generate');button.disabled=true;
+ try{
+  const v=await api('/api/admin/pair',{method:'POST',body:JSON.stringify({member:$('pairMember').value})});
+  pairing={...pairing,...v,pending:true};drawPair();
+ }catch(e){toast(e.message)}finally{button.disabled=false}
+}
+function drawPair(){
+ if(!lab||!$('pairCode')||!pairing)return;
+ const live=!!(pairing.pending&&pairing.code&&pairing.expires>Date.now());
+ $('pairCode').textContent=live?pairing.code.slice(0,4)+' '+pairing.code.slice(4):!pairing.pending&&pairing.pairedAt?'已连接':'— — — — — — — —';
+ $('pairHelp').textContent=live?'会员 '+pairing.member+' · 单次有效，剩余 '+Math.ceil((pairing.expires-Date.now())/1000)+' 秒':pairing.pending?'请重新生成配对码':pairing.pairedAt?pairing.lastMember+' 已配对 · 可继续连接另一台设备':'配对码 10 分钟内有效，仅可使用一次';
+ $('copyPair').disabled=!live||!address();
+}
+async function copyConnection(){
+ if(!pairing.code||pairing.expires<=Date.now()||!address())return;
+ const data='RHINE4|'+address()+'|'+pairing.code;
+ try{await navigator.clipboard.writeText(data);toast('已复制，请在 APP 点击粘贴电脑配对信息')}
+ catch{prompt('复制以下内容到 APP',data)}
+}
+function home(){
+ $('app').innerHTML=`<div class="head"><div><h1>票务总览</h1><p class="sub"><span id="sync"></span> · 每 5 秒刷新</p></div><button class="btn" onclick="openEvent()">＋ 新增演出</button></div>
+ ${lab?pairPanel():''}<div id="kpis" class="stats"></div>
+ <div class="dash"><section class="panel"><div class="panelTitle"><h3>近期演出</h3><button class="act" onclick="go('events')">管理场次 ›</button></div><div id="lineup"></div>
+ <div class="sum"><span>${lab?'联调票面总额':'已出票订单总额'} <b id="revenue"></b></span><span>${lab?'待测试出票':'待支付'} <b id="waiting"></b> 单</span></div>
+ </section><section class="panel"><div class="panelTitle"><h3>最近订单</h3><button class="act" onclick="go('orders')">全部订单 ›</button></div><div id="recent"></div></section></div>`;
+ if(lab){
+  $('addresses').onchange=showIP;$('manualIP').oninput=drawPair;
+  if(pairing.member)$('pairMember').value=pairing.member;
+  showIP();
+ }
+ drawStats();
+}
+async function tick(){
+ if(syncing||!token||document.hidden||!$('sync')||submitting||$('modal').classList.contains('show'))return;
+ syncing=true;
+ const version=revision;
+ try{
+  if(page==='home'){
+   await Promise.all([getOverview(),loadOrders(),...(lab?[fetchPair()]:[])]);
+   if(revision===version){drawStats();drawPair()}
+  }else if(page==='orders'){
+   await Promise.all([loadOrders(),loadTickets()]);
+   if(revision===version&&!submitting){filterOrders();syncMark()}
+  }else if(page==='bookings'&&!document.activeElement?.matches('select,input')){
+   await loadBookings();if(revision===version&&!document.activeElement?.matches('select,input')){drawBookings();syncMark()}
+  }
+ }catch{syncMark('连接中断，请检查后台')}finally{syncing=false}
+}
+setInterval(tick,5000);setInterval(drawPair,1000);
+async function launchDesktop(){
+ renderBrand();
+ $('apiAddress').value=apiBase;
+ const launch=new URLSearchParams(location.hash.slice(1)).get('launch');
+ if(lab&&launch){
+  history.replaceState(null,'',location.pathname);
+  try{
+   const data=await api('/api/admin/desktop',{method:'POST',body:JSON.stringify({launch})});
+   token=data.token;adminName='admin';sessionStorage.setItem('rhine_admin_token',token);sessionStorage.setItem('rhine_admin_name',adminName);
+  }catch{logout();return}
+ }
+ if(token)showApp();else showLogin();
+}
+
 const API_DEFAULT='http://localhost:4000';
-let apiBase=localStorage.getItem('rhine_api_base')||API_DEFAULT;
+let apiBase=lab?location.origin:localStorage.getItem('rhine_api_base')||API_DEFAULT;
 let token=sessionStorage.getItem('rhine_admin_token')||'';
 let adminName=sessionStorage.getItem('rhine_admin_name')||'';
-let cache={events:[],courses:[],bookings:[]};
+let cache={events:[],courses:[],bookings:[],orders:[],tickets:[],ticketTypes:[],seats:[]};
+let inventoryEventId='';
 const $=id=>document.getElementById(id);
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
-async function api(path,opts={}){const headers={'Content-Type':'application/json',...(opts.headers||{})};if(token)headers.Authorization='Bearer '+token;let res;try{res=await fetch(apiBase+path,{...opts,headers})}catch(e){throw new Error('无法连接 API。请确认后端已启动，API 地址为 '+apiBase)}let data={};try{data=await res.json()}catch{}if(res.status===401&&path!='/api/admin/login'){logout();throw new Error('登录已过期，请重新登录')}if(!res.ok)throw new Error(data.error||('请求失败：'+res.status));return data}
+async function api(path,opts={}){const headers={'Content-Type':'application/json',...(opts.headers||{})};if(token&&path!='/api/admin/login')headers.Authorization='Bearer '+token;let res;try{res=await fetch(apiBase+path,{...opts,headers})}catch(e){throw new Error('无法连接 API。请确认后端已启动，API 地址为 '+apiBase)}let data={};try{data=await res.json()}catch{}if(res.status===401&&path!='/api/admin/login'){logout();throw new Error('登录已过期，请重新登录')}if(!res.ok)throw new Error(data.error||('请求失败：'+res.status));return data}
 function showLogin(){ $('loginWrap').classList.remove('hidden');$('shell').classList.add('hidden') }
-function showApp(){ $('loginWrap').classList.add('hidden');$('shell').classList.remove('hidden');$('apiState').textContent='API：'+apiBase;render('home') }
-function logout(){token='';adminName='';sessionStorage.removeItem('rhine_admin_token');sessionStorage.removeItem('rhine_admin_name');showLogin()}
-$('loginForm').onsubmit=async e=>{e.preventDefault();apiBase=$('apiAddress').value.trim().replace(/\/$/,'');localStorage.setItem('rhine_api_base',apiBase);$('loginError').textContent='正在登录…';try{const d=await api('/api/admin/login',{method:'POST',body:JSON.stringify({username:$('username').value.trim(),password:$('password').value})});token=d.token;adminName=d.admin.username;sessionStorage.setItem('rhine_admin_token',token);sessionStorage.setItem('rhine_admin_name',adminName);$('password').value='';$('loginError').textContent='';showApp()}catch(err){$('loginError').textContent=err.message}};
+function showApp(){ $('loginWrap').classList.add('hidden');$('shell').classList.remove('hidden');$('apiState').textContent=lab?'莱茵艺术厅':apiBase;render('home') }
+function logout(){stopScan();revision++;pairing=null;page='home';closeModal();$('app').innerHTML='';$('modalBody').innerHTML='';gateEvent='';token='';adminName='';sessionStorage.removeItem('rhine_admin_token');sessionStorage.removeItem('rhine_admin_name');showLogin()}
+$('loginForm').onsubmit=async e=>{e.preventDefault();apiBase=lab?location.origin:$('apiAddress').value.trim().replace(/\/$/,'');if(!lab)localStorage.setItem('rhine_api_base',apiBase);$('loginError').textContent='正在登录…';try{const d=await api('/api/admin/login',{method:'POST',body:JSON.stringify({username:$('username').value.trim(),password:$('password').value})});token=d.token;adminName=d.admin.username;sessionStorage.setItem('rhine_admin_token',token);sessionStorage.setItem('rhine_admin_name',adminName);$('password').value='';$('loginError').textContent='';showApp()}catch(err){$('loginError').textContent=err.message}};
 $('logout').onclick=logout;
 $('nav').onclick=e=>{const b=e.target.closest('button[data-page]');if(!b)return;document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('active',x===b));render(b.dataset.page)};
 const labels={home:'数据总览',events:'演出管理',courses:'课程管理',bookings:'课程预约',orders:'订单管理',seats:'座位与票档'};
-async function loadAll(){const [e,c]=await Promise.all([api('/api/admin/events'),api('/api/admin/courses')]);cache.events=e.data||[];cache.courses=c.data||[]}
-async function render(p){$('crumb').textContent=labels[p];$('app').innerHTML='<div class="panel">正在从数据库读取数据…</div>';try{if(p==='home'){await loadAll();home()}else if(p==='events'){await loadEvents();events()}else if(p==='courses'){await loadCourses();courses()}else if(p==='bookings'){await loadBookings();bookings()}else if(p==='orders')orders();else if(p==='seats')seats()}catch(e){$('app').innerHTML='<div class="panel"><h3>数据加载失败</h3><p>'+esc(e.message)+'</p><button class="btn" onclick="render(\''+p+'\')">重试</button></div>'}}
 async function loadEvents(){cache.events=(await api('/api/admin/events')).data||[]}
 async function loadCourses(){cache.courses=(await api('/api/admin/courses')).data||[]}
 async function loadBookings(){cache.bookings=(await api('/api/admin/course-bookings')).data||[]}
-function dateParts(v){const d=new Date(v);const pad=n=>String(n).padStart(2,'0');return {date:d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),time:pad(d.getHours())+':'+pad(d.getMinutes())}}
+async function loadOrders(){cache.orders=(await api('/api/admin/ticketing/orders')).data||[]}
+async function loadTickets(){cache.tickets=(await api('/api/admin/ticketing/tickets')).data||[]}
+async function loadInventory(id){inventoryEventId=String(id);const [t,s]=await Promise.all([api('/api/admin/ticketing/events/'+id+'/ticket-types'),api('/api/admin/ticketing/events/'+id+'/seats')]);if(inventoryEventId!==String(id))return;cache.ticketTypes=t.data||[];cache.seats=s.data||[]}
+function dateParts(v){const d=new Date(new Date(v).getTime()+8*3600000);const pad=n=>String(n).padStart(2,'0');return {date:d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate()),time:pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())}}
 function statusLabel(s){return ({draft:'草稿',preparing:'筹备中',on_sale:'销售中',sold_out:'已售罄',ended:'已结束'})[s]||s}
 function modeLabel(s){return ({assigned_seat:'指定座位',tiered:'按票档购买',both:'两种方式'})[s]||s}
 function eventRows(list){if(!list.length)return '<div class="empty">暂无演出，请新增第一场演出。</div>';return '<div style="overflow:auto"><table><thead><tr><th>演出名称</th><th>演出时间</th><th>起售价</th><th>购票方式</th><th>状态</th><th>操作</th></tr></thead><tbody>'+list.map(e=>{const d=dateParts(e.starts_at);return '<tr><td><b>'+esc(e.title)+'</b><div class="muted">'+esc(e.category)+'</div></td><td>'+d.date+' '+d.time+'</td><td>¥'+Number(e.base_price).toFixed(2)+'</td><td>'+modeLabel(e.ticket_mode)+'</td><td><span class="tag '+(e.status==='draft'?'gray':e.status==='preparing'?'amber':'')+'">'+statusLabel(e.status)+'</span></td><td><button class="act" onclick="editEvent('+e.id+')">编辑</button><button class="act del" onclick="deleteEvent('+e.id+')">删除</button></td></tr>'}).join('')+'</tbody></table></div>'}
-function home(){$('app').innerHTML='<div class="head"><div><h1>数据总览</h1><p class="sub">欢迎回来，'+esc(adminName)+'。以下数据来自 PostgreSQL。</p></div><button class="btn" onclick="openEvent()">＋ 发布演出</button></div><div class="stats"><div class="stat"><small>演出总数</small><strong>'+cache.events.length+'</strong></div><div class="stat"><small>正在售票</small><strong>'+cache.events.filter(e=>e.status==='on_sale').length+'</strong></div><div class="stat"><small>课程项目</small><strong>'+cache.courses.length+'</strong></div><div class="stat"><small>API 数据源</small><strong style="font-size:19px">已连接</strong></div></div><section class="panel"><h3>演出列表</h3>'+eventRows(cache.events.slice(0,8))+'</section>'}
 function events(){$('app').innerHTML='<div class="head"><div><h1>演出管理</h1><p class="sub">新增、编辑、发布和下架剧院演出。保存后写入数据库。</p></div><button class="btn" onclick="openEvent()">＋ 新增演出</button></div><section class="panel"><div class="toolbar"><input id="q" placeholder="搜索演出名称" oninput="filterEvents()"><select id="st" onchange="filterEvents()"><option value="">全部状态</option><option value="draft">草稿</option><option value="preparing">筹备中</option><option value="on_sale">销售中</option><option value="sold_out">已售罄</option><option value="ended">已结束</option></select></div><div id="eventRows">'+eventRows(cache.events)+'</div></section>'}
 function filterEvents(){const q=$('q').value.toLowerCase(),s=$('st').value;$('eventRows').innerHTML=eventRows(cache.events.filter(e=>e.title.toLowerCase().includes(q)&&(!s||e.status===s)))}
-function openEvent(id){const old=cache.events.find(e=>String(e.id)===String(id));const d=old?dateParts(old.starts_at):{date:'',time:'19:30'};const e=old||{title:'',category:'音乐会',venue:'莱茵艺术厅',base_price:128,ticket_mode:'both',status:'draft',description:'',poster_url:''};$('modalTitle').textContent=id?'编辑演出':'新增演出';$('modalBody').innerHTML='<form id="eventForm"><div class="grid"><div class="field"><label>演出名称 *</label><input name="title" required value="'+esc(e.title)+'"></div><div class="field"><label>演出类型</label><input name="category" value="'+esc(e.category)+'"></div><div class="field"><label>演出日期 *</label><input name="date" type="date" required value="'+d.date+'"></div><div class="field"><label>开始时间 *</label><input name="time" type="time" required value="'+d.time+'"></div><div class="field"><label>起售价（元） *</label><input name="basePrice" type="number" min="0" step="0.01" required value="'+Number(e.base_price)+'"></div><div class="field"><label>购票方式</label><select name="ticketMode"><option value="assigned_seat" '+(e.ticket_mode==='assigned_seat'?'selected':'')+'>指定座位</option><option value="tiered" '+(e.ticket_mode==='tiered'?'selected':'')+'>按票档购买</option><option value="both" '+(e.ticket_mode==='both'?'selected':'')+'>两种方式</option></select></div><div class="field"><label>销售状态</label><select name="status">'+[['draft','草稿'],['preparing','筹备中'],['on_sale','销售中'],['sold_out','已售罄'],['ended','已结束']].map(x=>'<option value="'+x[0]+'" '+(e.status===x[0]?'selected':'')+'>'+x[1]+'</option>').join('')+'</select></div><div class="field"><label>场馆</label><input name="venue" value="'+esc(e.venue||'莱茵艺术厅')+'"></div><div class="field full"><label>海报图片 URL（后续接对象存储上传）</label><input name="posterUrl" value="'+esc(e.poster_url||'')+'" placeholder="https://..."></div><div class="field full"><label>演出介绍</label><textarea name="description">'+esc(e.description)+'</textarea></div></div><div class="actions"><button type="button" class="btn alt" onclick="closeModal()">取消</button><button class="btn">保存到数据库</button></div></form>';$('modal').classList.add('show');$('eventForm').onsubmit=async ev=>{ev.preventDefault();const f=Object.fromEntries(new FormData(ev.target));const payload={title:f.title,category:f.category,venue:f.venue,description:f.description,startsAt:new Date(f.date+'T'+f.time+':00').toISOString(),basePrice:Number(f.basePrice),ticketMode:f.ticketMode,status:f.status,posterUrl:f.posterUrl||null};try{await api(id?'/api/admin/events/'+id:'/api/admin/events',{method:id?'PUT':'POST',body:JSON.stringify(payload)});closeModal();await loadEvents();events();toast('演出已保存至 PostgreSQL')}catch(err){toast(err.message)}}}
+function openEvent(id){const old=cache.events.find(e=>String(e.id)===String(id));const d=old?dateParts(old.starts_at):{date:'',time:'19:30'};const e=old||{title:'',category:'音乐会',venue:'莱茵艺术厅',base_price:128,ticket_mode:'both',status:'draft',description:'',poster_url:''};$('modalTitle').textContent=id?'编辑演出':'新增演出';$('modalBody').innerHTML='<form id="eventForm"><div class="grid"><div class="field"><label>演出名称 *</label><input name="title" required value="'+esc(e.title)+'"></div><div class="field"><label>演出类型</label><input name="category" value="'+esc(e.category)+'"></div><div class="field"><label>演出日期 *</label><input name="date" type="date" required value="'+d.date+'"></div><div class="field"><label>开始时间（北京时间） *</label><input name="time" type="time" required value="'+d.time+'"></div><div class="field"><label>起售价（元） *</label><input name="basePrice" type="number" min="0" step="0.01" required value="'+Number(e.base_price)+'"></div><div class="field"><label>购票方式</label><select name="ticketMode"><option value="assigned_seat" '+(e.ticket_mode==='assigned_seat'?'selected':'')+'>指定座位</option><option value="tiered" '+(e.ticket_mode==='tiered'?'selected':'')+'>按票档购买</option><option value="both" '+(e.ticket_mode==='both'?'selected':'')+'>两种方式</option></select></div><div class="field"><label>销售状态</label><select name="status">'+[['draft','草稿'],['preparing','筹备中'],['on_sale','销售中'],['sold_out','已售罄'],['ended','已结束']].map(x=>'<option value="'+x[0]+'" '+(e.status===x[0]?'selected':'')+'>'+x[1]+'</option>').join('')+'</select></div><div class="field"><label>场馆</label><input name="venue" value="'+esc(e.venue||'莱茵艺术厅')+'"></div><div class="field full"><label>海报图片 URL（后续接对象存储上传）</label><input name="posterUrl" value="'+esc(e.poster_url||'')+'" placeholder="https://..."></div><div class="field full"><label>演出介绍</label><textarea name="description">'+esc(e.description)+'</textarea></div></div><div class="actions"><button type="button" class="btn alt" onclick="closeModal()">取消</button><button class="btn">保存到数据库</button></div></form>';$('modal').classList.add('show');$('eventForm').onsubmit=async ev=>{ev.preventDefault();const f=Object.fromEntries(new FormData(ev.target));const payload={title:f.title,category:f.category,venue:f.venue,description:f.description,startsAt:new Date(f.date+'T'+f.time+':00+08:00').toISOString(),basePrice:Number(f.basePrice),ticketMode:f.ticketMode,status:f.status,posterUrl:f.posterUrl||null};try{await api(id?'/api/admin/events/'+id:'/api/admin/events',{method:id?'PUT':'POST',body:JSON.stringify(payload)});closeModal();await loadEvents();events();toast('演出已保存')}catch(err){toast(err.message)}}}
 function editEvent(id){openEvent(id)}
 async function deleteEvent(id){if(!confirm('确定删除这场演出？'))return;try{await api('/api/admin/events/'+id,{method:'DELETE'});await loadEvents();events();toast('演出已从数据库删除')}catch(e){toast(e.message)}}
 function courses(){$('app').innerHTML='<div class="head"><div><h1>课程管理</h1><p class="sub">维护课程介绍和招生状态，数据直接保存至数据库。</p></div><button class="btn" onclick="openCourse()">＋ 新增课程</button></div><section class="panel"><div class="course-grid">'+(cache.courses.map(c=>'<div class="course"><span class="tag '+(c.status==='closed'?'gray':'')+'">'+({enrolling:'招生中',closed:'暂未开放',ended:'已结束'}[c.status]||c.status)+'</span><h3>'+esc(c.title)+'</h3><p>'+esc(c.description)+'</p><b>'+esc(c.price_label)+'</b><div style="margin-top:13px"><button class="act" onclick="editCourse('+c.id+')">编辑</button><button class="act del" onclick="deleteCourse('+c.id+')">删除</button></div></div>').join('')||'<div class="empty">暂无课程</div>')+'</div></section>'}
 function openCourse(id){const old=cache.courses.find(c=>String(c.id)===String(id));const c=old||{title:'',category:'器乐课程',description:'',price_label:'咨询报价',status:'enrolling'};$('modalTitle').textContent=id?'编辑课程':'新增课程';$('modalBody').innerHTML='<form id="courseForm"><div class="field"><label>课程名称 *</label><input name="title" required value="'+esc(c.title)+'"></div><div class="field"><label>课程类别</label><select name="category">'+['器乐课程','音乐素养','大师班','艺术活动'].map(x=>'<option '+(c.category===x?'selected':'')+'>'+x+'</option>').join('')+'</select></div><div class="field"><label>价格说明</label><input name="priceLabel" value="'+esc(c.price_label)+'"></div><div class="field"><label>招生状态</label><select name="status">'+[['enrolling','招生中'],['closed','暂未开放'],['ended','已结束']].map(x=>'<option value="'+x[0]+'" '+(c.status===x[0]?'selected':'')+'>'+x[1]+'</option>').join('')+'</select></div><div class="field"><label>课程介绍</label><textarea name="description">'+esc(c.description)+'</textarea></div><div class="actions"><button type="button" class="btn alt" onclick="closeModal()">取消</button><button class="btn">保存到数据库</button></div></form>';$('modal').classList.add('show');$('courseForm').onsubmit=async ev=>{ev.preventDefault();const f=Object.fromEntries(new FormData(ev.target));const payload={title:f.title,category:f.category,description:f.description,priceLabel:f.priceLabel,status:f.status};try{await api(id?'/api/admin/courses/'+id:'/api/admin/courses',{method:id?'PUT':'POST',body:JSON.stringify(payload)});closeModal();await loadCourses();courses();toast('课程已保存至 PostgreSQL')}catch(err){toast(err.message)}}}
 function editCourse(id){openCourse(id)}
 async function deleteCourse(id){if(!confirm('确定删除课程？如果已有预约记录，数据库会阻止删除以保护记录。'))return;try{await api('/api/admin/courses/'+id,{method:'DELETE'});await loadCourses();courses();toast('课程已删除')}catch(e){toast(e.message)}}
-function bookings(){$('app').innerHTML='<div class="head"><div><h1>课程预约</h1><p class="sub">查看观众从 APP 提交的课程预约信息。</p></div><button class="btn" onclick="render(this.dataset.page)" data-page="bookings">刷新</button></div><section class="panel"><div style="overflow:auto"><table><thead><tr><th>课程</th><th>预约人</th><th>联系电话</th><th>备注</th><th>提交时间</th><th>状态</th></tr></thead><tbody>'+(cache.bookings.map(b=>'<tr><td>'+esc(b.course_title)+'</td><td>'+esc(b.contact_name)+'</td><td>'+esc(b.phone)+'</td><td>'+esc(b.note)+'</td><td>'+new Date(b.created_at).toLocaleString()+'</td><td>'+esc(b.status)+'</td></tr>').join('')||'<tr><td colspan="6" class="empty">暂无课程预约</td></tr>')+'</tbody></table></div></section>'}
-function orders(){$('app').innerHTML='<div class="head"><div><h1>订单管理</h1><p class="sub">演出订单模块正在开发。</p></div></div><div class="note">目前后端尚未实现真实下单、支付回调和退款接口，因此这里不会展示或处理真实票务订单。</div>'}
-function seats(){$('app').innerHTML='<div class="head"><div><h1>座位与票档</h1><p class="sub">演出座位图与票档库存管理。</p></div></div><div class="note">下一阶段实现。正式开放前必须建立数据库座位状态、临时锁座和并发防超卖机制。</div>'}
+function statusTag(s){
+ return `<span class="tag ${s==='paid'?'':s==='pending_payment'?'amber':'gray'}">${esc(statusNames[s]||s)}</span>`;
+}
+function matchesCode(code){return lab?/^LAB-[0-9A-F]{36}$/.test(code):/^[0-9A-F]{36}$/.test(code)}
+let orderEvent='';
+function showOrders(id){
+ orderEvent=id;gateEvent=id;go('orders');
+}
+function eventOptions(gate=false){
+ return cache.events.filter(e=>!gate||['on_sale','sold_out'].includes(e.status)).map(e=>`<option value="${e.id}" ${String(e.id)===(gate?gateEvent:orderEvent)?'selected':''}>${esc(e.title)} · ${localTime(e.starts_at)}</option>`).join('');
+}
+function openOrder(id){
+ const o=cache.orders.find(r=>String(r.id)===String(id));if(!o)return;
+ $('modalTitle').textContent='订单详情';
+ $('modalBody').innerHTML=`<h3>${esc(o.event_title)}</h3><p>${localTime(o.starts_at)}　${statusTag(o.status)}</p>
+ <div class="note">${esc(o.items||'无票品明细')}</div>
+ <p>会员　${esc(o.display_name||'未填写')}　${esc(o.phone)}</p>
+ <p>单号　${esc(o.order_no)}</p><p>时间　${localTime(o.created_at)}</p>
+ <p>票面合计　¥${fmt(o.total_amount)}</p>
+ <div class="actions"><button class="btn alt" onclick="closeModal()">关闭</button><button class="btn" id="detailLink">查看关联票据</button></div>`;
+ $('detailLink').onclick=async()=>{
+   closeModal();orderEvent='';await render('orders');if($('findOrders')){$('findOrders').value=o.order_no;filterOrders()}
+ };
+ $('modal').classList.add('show');
+}
+function exportTable(name,data){
+ const quote=s=>{
+  let v=String(s??'').replace(/[\r\n]+/g,' ');
+  if(/^[\s]*[=+\-@]/.test(v))v="'"+v;
+  return '"'+v.replaceAll('"','""')+'"';
+ };
+ const url=URL.createObjectURL(new Blob(['\uFEFF'+data.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ const node=document.createElement('a');node.href=url;node.download=name+'-'+dateParts(Date.now()).date+'.csv';node.click();
+ setTimeout(()=>URL.revokeObjectURL(url),3000);
+}
+function orders(){
+ stopScan();
+ $('app').innerHTML=`<div class="head"><div><h1>订单管理</h1><p class="sub"><span id="sync"></span> · 最近 500 笔订单和 1000 张票</p></div><button class="btn alt" onclick="tick()">刷新</button></div>
+ <section class="panel gate"><h3>${lab?'现场验票演练':'现场验票'}</h3>
+ <div class="toolbar"><select id="gateEvent" aria-label="核销场次" onchange="changeGate(this.value)"><option value="">选择核销场次</option>${eventOptions(true)}</select><input id="ticketCode" placeholder="输入或扫描电子票码" autocomplete="off" onkeydown="if(event.key==='Enter')checkinTicket()"><button class="btn alt" id="camera" onclick="scanCode()">相机扫码</button><button class="btn" id="check" onclick="checkinTicket()">确认核销</button></div>
+ <video id="reader" hidden playsinline muted style="width:min(100%,420px);border-radius:12px"></video>
+ <div id="gateResult" role="status">${lab?'可在下方电子票记录点击「填入验票区」，核对场次后确认核销。':'扫码后核对场次和票码，核销成功再放行。'}</div></section>
+ <section class="panel">
+ <div class="panelTitle"><h3>演出订单</h3><button class="act" id="exportOrders">导出筛选结果 ↓</button></div>
+ <div class="toolbar"><input id="findOrders" placeholder="订单号、手机号、姓名、座位" oninput="filterOrders()">
+ <select id="filterEvent" onchange="orderEvent=this.value;filterOrders()" aria-label="筛选演出"><option value="">全部演出</option>${eventOptions()}</select>
+ <select id="orderState" onchange="filterOrders()" aria-label="订单状态"><option value="">全部状态</option>${Object.entries(statusNames).map(([s,l])=>`<option value="${s}">${l}</option>`).join('')}</select></div>
+ <p id="orderSummary" class="muted"></p>
+ <div class="scroll"><table id="orderRecords"><thead><tr><th>演出 / 订单号</th><th>会员 / 手机号</th><th>票档或座位</th><th>金额</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead><tbody></tbody></table><div id="noOrders" class="empty">没有匹配的订单</div></div></section>
+ <section class="panel"><div class="panelTitle"><h3>关联电子票</h3><span id="counts" class="muted"></span></div><div class="scroll"><table id="ticketTable"><thead><tr><th>演出 / 座位</th><th>票码尾号</th><th>持票手机号</th><th>状态</th><th>核销时间</th>${lab?'<th>演练</th>':''}</tr></thead><tbody></tbody></table><div class="empty" id="noTickets">尚无关联电子票</div></div></section>`;
+ filterOrders();syncMark();
+}
+function filterOrders(){
+ if(!$('orderRecords'))return;
+ const q=$('findOrders').value.trim().toLowerCase(),state=$('orderState').value,id=$('filterEvent').value;
+ const orders=cache.orders.filter(o=>(!id||String(o.event_id)===id)&&(!state||state===o.status)&&(!q||[o.order_no,o.phone,o.display_name,o.items,o.event_title].some(v=>String(v||'').toLowerCase().includes(q))));
+ const numbers=new Set(orders.map(o=>o.order_no));
+ const tickets=cache.tickets.filter(t=>(!id&&!state&&!q)||numbers.has(t.order_no));
+ $('noOrders').hidden=orders.length>0;$('noTickets').hidden=tickets.length>0;
+ $('orderSummary').textContent=orders.length+' 笔 · 已出票面金额 ¥'+fmt(orders.filter(o=>o.status==='paid').reduce((n,o)=>n+Number(o.total_amount),0));
+ $('counts').textContent='待核销 '+tickets.filter(t=>t.status==='valid').length+'　已核销 '+tickets.filter(t=>t.status==='used').length;
+ $('orderRecords').tBodies[0].innerHTML=orders.map(o=>`<tr><td><b>${esc(o.event_title)}</b><small>${esc(o.order_no)}</small></td><td>${esc(o.display_name||'会员')}<small>${esc(o.phone)}</small></td><td class="ticketInfo">${esc(o.items)}</td><td>¥${fmt(o.total_amount)}</td><td>${statusTag(o.status)}</td><td>${localTime(o.created_at)}</td><td><button class="act" onclick="openOrder('${o.id}')">详情</button></td></tr>`).join('');
+ $('ticketTable').tBodies[0].innerHTML=tickets.map(t=>`<tr><td>${esc(t.event_title)}<small>${esc(t.item_name)}</small></td><td>•••• ${esc(t.ticket_code.slice(-6))}</td><td>${esc(t.phone)}</td><td><span class="tag ${t.status==='valid'?'':'gray'}">${({valid:'待核销',used:'已核销',void:'已作废'})[t.status]||'失效'}</span></td><td>${t.used_at?localTime(t.used_at):'—'}</td>${lab?`<td>${t.status==='valid'?`<button class="act" onclick="fillTicket('${t.id}')">填入验票区</button>`:'—'}</td>`:''}</tr>`).join('');
+ $('exportOrders').disabled=!orders.length;
+ $('exportOrders').onclick=()=>exportTable(lab?'联调订单':'演出订单',[['订单号','演出','演出时间','会员','手机号','票档或座位','票面金额','状态','创建时间'],...orders.map(o=>[o.order_no,o.event_title,o.starts_at,o.display_name,o.phone,o.items,o.total_amount,statusNames[o.status],o.created_at])]);
+}
+function fillTicket(id){
+ if(!lab||submitting)return;
+ const t=cache.tickets.find(v=>String(v.id)===id);
+ if(!t||t.status!=='valid')return;
+ $('gateEvent').value=t.event_id;changeGate($('gateEvent').value);
+ $('ticketCode').value=t.ticket_code;
+ result('请核对场次和座位 · '+t.event_title+' · '+t.item_name);
+ $('ticketCode').focus();$('gateEvent').scrollIntoView({block:'center'});
+}
+function bookings(){
+ $('app').innerHTML=`<div class="head"><div><h1>课程预约</h1><p class="sub"><span id="sync"></span> · 最近 500 条预约</p></div><button id="exportContacts" class="btn">导出筛选结果 ↓</button></div>
+ <section class="panel"><div class="toolbar"><input placeholder="搜索课程、预约人或手机号" id="findCourse" oninput="drawBookings()"><select id="bookingStatus" onchange="drawBookings()" aria-label="预约状态"><option value="">全部状态</option><option value="pending">待联系</option><option value="contacted">已联系</option><option value="cancelled">已取消</option></select></div>
+ <div class="scroll"><table id="bookingTable"><thead><tr><th>课程</th><th>预约人</th><th>联系电话</th><th>备注</th><th>提交时间</th><th>状态</th><th>操作</th></tr></thead><tbody></tbody></table><div id="noBooking" class="empty">暂无符合条件的预约</div></div></section>`;
+ drawBookings();syncMark();
+}
+function drawBookings(){
+ if(!$('bookingTable'))return;
+ const q=$('findCourse').value.trim().toLowerCase(),s=$('bookingStatus').value;
+ const list=cache.bookings.filter(b=>(!s||s===b.status)&&[b.course_title,b.phone,b.contact_name].join(' ').toLowerCase().includes(q));
+ const status={pending:'待联系',contacted:'已联系',cancelled:'已取消'};
+ $('noBooking').hidden=!!list.length;
+ $('bookingTable').tBodies[0].innerHTML=list.map(b=>`<tr><td>${esc(b.course_title)}</td><td>${esc(b.contact_name)}</td><td>${esc(b.phone)}</td><td class="ticketInfo">${esc(b.note||'—')}</td><td>${localTime(b.created_at)}</td><td><span class="tag ${b.status==='pending'?'amber':b.status==='cancelled'?'gray':''}">${status[b.status]}</span></td>
+ <td>${b.status==='cancelled'?'—':`<button class="act" onclick="setBookingStatus('${b.id}','${b.status==='pending'?'contacted':'pending'}')">${b.status==='pending'?'标记已联系':'改为待联系'}</button><button class="act del" onclick="setBookingStatus('${b.id}','cancelled')">取消</button>`}</td></tr>`).join('');
+ $('exportContacts').disabled=!list.length;
+ $('exportContacts').onclick=()=>exportTable('课程预约',[['课程','预约人','电话','备注','状态','提交时间'],...list.map(b=>[b.course_title,b.contact_name,b.phone,b.note,status[b.status],b.created_at])]);
+}
+async function setBookingStatus(id,status){
+ if(status==='cancelled'&&!confirm('确认取消该预约？'))return;
+ try{await api('/api/admin/course-bookings/'+id+'/status',{method:'PUT',body:JSON.stringify({status})});await loadBookings();drawBookings();toast('预约状态已更新')}catch(e){toast(e.message)}
+}
+let gateEvent='',stream=null,scanId=0,submitting=false;
+function result(text,ok=false){
+ const box=$('gateResult');if(!box)return;
+ box.style.color=ok?'var(--green)':'var(--red)';box.textContent=text;
+}
+function changeGate(id){
+ stopScan();gateEvent=id;$('ticketCode').value='';result('请选择对应场次的入场票。');
+}
+function stopScan(){
+ scanId++;
+ if(stream)stream.getTracks().forEach(track=>track.stop());
+ stream=null;
+ const v=$('reader');if(v){v.srcObject=null;v.hidden=true;$('camera').textContent='相机扫码';}
+}
+window.addEventListener('pagehide',stopScan);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopScan()});
+async function scanCode(){
+ if(stream){stopScan();return}
+ if(!$('gateEvent').value){result('请先选择本场演出');return}
+ if(!window.isSecureContext||!navigator.mediaDevices||!window.BarcodeDetector){
+  result('此浏览器不支持相机扫码，请使用扫码枪或手动输入票码。');return;
+ }
+ const v=$('reader'),id=++scanId;
+ try{
+  const detector=new BarcodeDetector({formats:['qr_code']});
+  const source=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  if(id!==scanId){source.getTracks().forEach(track=>track.stop());return}
+  stream=source;
+  v.srcObject=stream;v.hidden=false;$('camera').textContent='关闭相机';
+  await v.play();
+  while(id===scanId){
+    const [match]=await detector.detect(v);
+    if(id!==scanId)return;
+    if(match){
+     const code=match.rawValue.trim().toUpperCase();stopScan();
+     if(!matchesCode(code)){result('无效票码，体验票不能入场');return}
+     $('ticketCode').value=code;result('已读取票码，请核对场次后点击确认核销。');return;
+    }
+    await new Promise(done=>setTimeout(done,180));
+  }
+ }catch{if(id===scanId){stopScan();result('无法使用相机，请检查权限或使用扫码枪。')}}
+}
+async function checkinTicket(){
+ if(submitting)return;
+ const code=$('ticketCode').value.trim().toUpperCase(),eventId=$('gateEvent').value;
+ if(!eventId){result('请先选择本场演出');return}
+ if(!matchesCode(code)){result(lab?'请使用 LAB 开头的联调票码':'请输入正式票码，体验票不能入场');return}
+ stopScan();submitting=true;
+ const container=$('gateResult'), controls=['gateEvent','ticketCode','camera','check'].map($);
+ controls.forEach(n=>n.disabled=true);result('正在核对票码，请稍候');
+ try{
+   const r=await api('/api/admin/ticketing/tickets/'+code+'/checkin',{method:'POST',body:JSON.stringify({eventId})});
+   if(container!==$('gateResult'))return;
+   const msg='核销成功 · '+r.data.event_title+' · '+r.data.item_name+' · 尾号 '+code.slice(-6);
+   result(msg,true);
+   try{await loadTickets();if(container===$('gateResult')){filterOrders();$('ticketCode').value='';result(msg,true)}}catch{result(msg+'（列表待刷新）',true)}
+ }catch(e){if(container===$('gateResult'))result(e.message)}
+ finally{
+  submitting=false;controls.forEach(n=>n.disabled=false);
+  if($('ticketCode')){$('ticketCode').focus();$('ticketCode').select()}
+ }
+}
+async function seats(){const selected=(cache.events.some(e=>String(e.id)===inventoryEventId)?inventoryEventId:null)||String(cache.events[0]?.id||'');$('app').innerHTML='<div class="head"><div><h1>座位与票档</h1><p class="sub">维护每场演出的票档库存与座位图。座位导入格式：区域,排,座,编码,价格，每行一个。</p></div><button class="btn alt" onclick="loadSelectedInventory()">刷新库存</button></div><section class="panel"><div class="toolbar"><select id="inventoryEvent" onchange="selectInventoryEvent(this.value)"><option value="">选择演出</option>'+cache.events.map(e=>'<option value="'+e.id+'" '+(String(e.id)===selected?'selected':'')+'>'+esc(e.title)+'</option>').join('')+'</select><button class="btn" onclick="addTicketType()">＋ 新增票档</button><button class="btn alt" onclick="showSeatImport()">批量导入座位</button></div><div id="inventoryContent" class="muted">正在读取库存…</div></section>';if(selected){$('inventoryEvent').value=selected;try{await loadInventory(selected);drawInventory()}catch(e){$('inventoryContent').textContent=e.message}}else $('inventoryContent').textContent='请先创建演出并选择演出。'}
+async function selectInventoryEvent(id){if(!id){inventoryEventId='';$('inventoryContent').textContent='请选择演出';return;}try{await loadInventory(id);drawInventory()}catch(e){toast(e.message)}}
+async function loadSelectedInventory(){if(!inventoryEventId){toast('请先选择演出');return}try{await loadInventory(inventoryEventId);drawInventory();toast('库存已刷新')}catch(e){toast(e.message)}}
+function drawInventory(){if(!$('inventoryContent'))return;const types=cache.ticketTypes.map(t=>'<tr><td>'+esc(t.name)+'</td><td>¥'+Number(t.price).toFixed(2)+'</td><td>'+t.capacity+'</td><td>'+t.sold_count+'</td><td>'+t.held_count+'</td><td>'+t.available+'</td><td>'+ (t.sale_enabled?'销售中':'已停用')+'</td><td><button class="act" onclick="editTicketType('+t.id+')">编辑</button></td></tr>').join('')||'<tr><td colspan="8" class="empty">尚未设置票档</td></tr>';const seats=cache.seats.map(x=>'<tr><td>'+esc(x.section_name)+'</td><td>'+esc(x.row_label)+'</td><td>'+esc(x.seat_label)+'</td><td>'+esc(x.seat_code)+'</td><td>¥'+Number(x.price).toFixed(2)+'</td><td>'+({available:'可售',held:'锁定',sold:'已售',blocked:'停用'}[x.status]||x.status)+'</td><td>'+(x.status==='available'?'<button class="act del" onclick="setSeatStatus('+x.id+',\'blocked\')">停用</button>':x.status==='blocked'?'<button class="act" onclick="setSeatStatus('+x.id+',\'available\')">恢复</button>':'—')+'</td></tr>').join('')||'<tr><td colspan="7" class="empty">尚未导入座位</td></tr>';$('inventoryContent').innerHTML='<h3>票档库存</h3><div style="overflow:auto"><table><thead><tr><th>票档</th><th>单价</th><th>总库存</th><th>已售</th><th>锁定</th><th>可售</th><th>状态</th><th>操作</th></tr></thead><tbody>'+types+'</tbody></table></div><h3 style="margin-top:24px">座位列表（'+cache.seats.length+'）</h3><div style="overflow:auto"><table><thead><tr><th>区域</th><th>排</th><th>座</th><th>编码</th><th>价格</th><th>状态</th><th>操作</th></tr></thead><tbody>'+seats+'</tbody></table></div>'}
+async function addTicketType(){if(!inventoryEventId){toast('请先选择演出');return}const name=prompt('票档名称，例如：普通票、VIP票');if(!name)return;const a=prompt('票价（元）','128');if(!a?.trim())return;const c=prompt('总库存','100');if(!c?.trim())return;const price=Number(a),capacity=Number(c);if(price===0&&!confirm('零元票将直接出票，确认设为免费？'))return;if(!Number.isFinite(price)||price<0||!Number.isInteger(capacity)||capacity<0){toast('价格或库存格式不正确');return}try{await api('/api/admin/ticketing/events/'+inventoryEventId+'/ticket-types',{method:'POST',body:JSON.stringify({name,price,capacity})});await loadInventory(inventoryEventId);drawInventory();toast('票档已创建')}catch(e){toast(e.message)}}
+async function editTicketType(id){const t=cache.ticketTypes.find(x=>String(x.id)===String(id));if(!t)return;const name=prompt('票档名称',t.name);if(!name)return;const a=prompt('票价',t.price);if(!a?.trim())return;const c=prompt('总库存（不得低于已售+锁定）',t.capacity);if(!c?.trim())return;const price=Number(a),capacity=Number(c);if(price===0&&!confirm('零元票将直接出票，确认设为免费？'))return;if(!Number.isFinite(price)||price<0||!Number.isInteger(capacity)||capacity<Number(t.sold_count)+Number(t.held_count)){toast('库存或价格不正确');return}const saleEnabled=confirm('确定启用该票档销售？点击取消将停用。');try{await api('/api/admin/ticketing/ticket-types/'+id,{method:'PUT',body:JSON.stringify({name,price,capacity,saleEnabled})});await loadInventory(inventoryEventId);drawInventory();toast('票档已更新')}catch(e){toast(e.message)}}
+async function setSeatStatus(id,status){try{await api('/api/admin/ticketing/seats/'+id+'/status',{method:'PUT',body:JSON.stringify({status})});await loadInventory(inventoryEventId);drawInventory();toast('座位状态已更新')}catch(e){toast(e.message)}}
+function showSeatImport(){if(!inventoryEventId){toast('请先选择演出');return}$('modalTitle').textContent='批量导入座位';$('modalBody').innerHTML='<p class="muted">每行格式：区域,排号,座号,座位编码,价格。示例：一楼A区,1排,01座,A-1-01,180</p><textarea id="seatCsv" style="width:100%;min-height:220px" placeholder="一楼A区,1排,01座,A-1-01,180"></textarea><div class="actions"><button class="btn alt" onclick="closeModal()">取消</button><button class="btn" onclick="importSeats()">导入数据库</button></div>';$('modal').classList.add('show')}
+async function importSeats(){const lines=$('seatCsv').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const seats=[];for(let i=0;i<lines.length;i++){const p=lines[i].split(',').map(x=>x.trim());if(p.length!==5||!p[4]||!Number.isFinite(Number(p[4]))){toast('第'+(i+1)+'行格式错误');return}seats.push({sectionName:p[0],rowLabel:p[1],seatLabel:p[2],seatCode:p[3],price:Number(p[4])})}if(seats.some(s=>s.price===0)&&!confirm('含零元座位，下单将直接出票。确认导入？'))return;try{const r=await api('/api/admin/ticketing/events/'+inventoryEventId+'/seats',{method:'POST',body:JSON.stringify({seats})});closeModal();await loadInventory(inventoryEventId);drawInventory();toast('成功导入 '+r.created+' 个座位')}catch(e){toast(e.message)}}
 function closeModal(){$('modal').classList.remove('show')}
 $('modal').onclick=e=>{if(e.target.id==='modal')closeModal()};
-if(token)showApp();else showLogin();
+launchDesktop();
 </script></body></html>

@@ -2,18 +2,93 @@ name: Build Rhine Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/ticketing-foundation]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: rhine-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  backend-validation:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: rhine_ticketing
+          POSTGRES_USER: rhine
+          POSTGRES_PASSWORD: rhine_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rhine -d rhine_ticketing"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Test the independent rehearsal build
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run build
+          npm test
+      - name: Validate JavaScript syntax
+        run: |
+          node --check backend/src/server.js
+          node --check backend/src/ticketing.js
+          node --check backend/src/payment-providers.js
+          node --check backend/src/migrate.js
+          node --check backend/src/order-expiry-worker.js
+      - name: Validate admin dashboard JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path('admin-web/index.html').read_text()
+          scripts = re.findall(r'<script>(.*?)</script>', html, re.S)
+          if len(scripts) != 1:
+              raise SystemExit(f'Expected one inline script, found {len(scripts)}')
+          Path('/tmp/rhine-admin.js').write_text(scripts[0])
+          PY
+          node --check /tmp/rhine-admin.js
+      - name: Apply all database migrations on clean PostgreSQL
+        working-directory: backend
+        env:
+          DATABASE_URL: postgres://rhine:rhine_test_password@localhost:5432/rhine_ticketing
+          JWT_SECRET: test-only-secret-with-more-than-thirty-two-characters
+        run: npm run migrate
+
+      - name: Run isolated ticketing tests
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgres://rhine:rhine_test_password@localhost:5432/rhine_ticketing
+        run: node --test test/integration.test.js
+
   build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Check backend JavaScript syntax
+        run: |
+          node --check backend/src/server.js
+          node --check backend/src/ticketing.js
+          node --check backend/src/payment-providers.js
+          node --check backend/src/migrate.js
 
       - name: Install Flutter
         uses: subosito/flutter-action@v2
@@ -21,31 +96,30 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android project
-        run: flutter create --platforms=android --org com.rhineartshall .
-
-      - name: Configure Android network access for LAN testing
+      - name: Generate branded Android preview
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('android/app/src/main/AndroidManifest.xml')
-          s = p.read_text()
-          if 'android.permission.INTERNET' not in s:
-              s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>' + chr(10) + '<application', 1)
-          if 'android:usesCleartextTraffic=' not in s:
-              s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
-          p.write_text(s)
-          print(s)
-          PY
+          flutter create --no-pub --platforms=android --org com.rhineartshall --project-name rhine_arts_hall .
+          python3 scripts/prepare_android.py
 
       - name: Resolve dependencies
         run: flutter pub get
 
       - name: Analyze Dart source
-        run: flutter analyze --no-fatal-infos lib/main.dart
+        run: flutter analyze --no-fatal-infos lib test
 
-      - name: Build release APK
-        run: flutter build apk --release
+      - name: Test mobile journeys
+        run: flutter test --no-pub
+
+      - name: Build release APK (retry transient dependency throttling)
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --release; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build attempt $attempt failed; retrying after backoff..."
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
